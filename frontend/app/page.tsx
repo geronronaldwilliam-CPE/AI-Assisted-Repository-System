@@ -28,6 +28,9 @@ import {
   ExternalLink,
   Copy,
   GitBranch,
+  RefreshCw,
+  Wrench,
+  RotateCcw,
 } from "lucide-react";
 
 interface User {
@@ -70,6 +73,13 @@ interface ActivityItem {
 interface ChatMessage {
   sender: "user" | "ai";
   text: string;
+}
+
+interface SerialPortInfo {
+  port: string;
+  protocol: string;
+  boardName: string;
+  fqbn?: string;
 }
 
 const API_BASE = "http://127.0.0.1:8000";
@@ -125,8 +135,13 @@ export default function CPEHubV2() {
   const [reviewStatus, setReviewStatus] = useState("Approved");
   const [reviewRemarks, setReviewRemarks] = useState("");
 
-  // Deploy Console Logs
+  // Hardware Compiler & Deploy Console State
   const [deployLogs, setDeployLogs] = useState<string[]>([]);
+  const [availablePorts, setAvailablePorts] = useState<SerialPortInfo[]>([]);
+  const [selectedPort, setSelectedPort] = useState<string>("");
+  const [loadingPorts, setLoadingPorts] = useState<boolean>(false);
+  const [hardwareBusy, setHardwareBusy] = useState<"compile" | "upload" | null>(null);
+  const [deployStatus, setDeployStatus] = useState<"idle" | "success" | "error">("idle");
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -168,6 +183,112 @@ export default function CPEHubV2() {
     if (activeRepo) {
       const updated = projData.find((p) => p.id === activeRepo.id) || null;
       setActiveRepo(updated);
+    }
+  };
+
+  // ==================== REAL ARDUINO-CLI HARDWARE ACTIONS ====================
+  const fetchHardwarePorts = async (silent = false) => {
+    setLoadingPorts(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/hardware/ports`);
+      if (!res.ok) throw new Error("Failed to scan COM ports");
+      const data = await res.json();
+      const ports: SerialPortInfo[] = Array.isArray(data.ports) ? data.ports : [];
+      setAvailablePorts(ports);
+
+      if (ports.length > 0) {
+        setSelectedPort((prev) =>
+          prev && ports.some((p) => p.port === prev) ? prev : ports[0].port
+        );
+        if (!silent) {
+          showToast(`Detected port(s): ${ports.map((p) => p.port).join(", ")}`);
+        }
+      } else {
+        setSelectedPort("");
+        if (!silent) {
+          showToast("No USB COM ports detected. Check USB cable.");
+        }
+      }
+    } catch {
+      if (!silent) {
+        showToast("Unable to scan COM ports from FastAPI backend.");
+      }
+    } finally {
+      setLoadingPorts(false);
+    }
+  };
+
+  const handleHardwareAction = async (mode: "compile" | "upload") => {
+    if (!activeRepo || hardwareBusy) return;
+
+    setHardwareBusy(mode);
+    setDeployStatus("idle");
+
+    const startLine =
+      mode === "upload"
+        ? `[BUILD & FLASH] Compiling & flashing ${activeRepo.file} (${activeRepo.device}) to ${
+            selectedPort || "auto-detected COM port"
+          }...`
+        : `[VERIFY] Compiling ${activeRepo.file} for ${activeRepo.device} via arduino-cli...`;
+
+    setDeployLogs((prev) => [...prev, startLine]);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/hardware/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: activeRepo.code,
+          device: activeRepo.device,
+          port: mode === "upload" ? selectedPort || null : null,
+          file: activeRepo.file,
+        }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const detail = errData.detail || `HTTP ${res.status} error from hardware endpoint.`;
+        setDeployStatus("error");
+        setDeployLogs((prev) => [...prev, `[ERROR] ${detail}`]);
+        showToast("Hardware operation failed.");
+        return;
+      }
+
+      const data = await res.json();
+      const outputLines = String(data.logs || "")
+        .split("\n")
+        .filter((line) => line.trim().length > 0);
+
+      if (data.success) {
+        setDeployStatus("success");
+        const doneLine =
+          mode === "upload"
+            ? `[SUCCESS] Firmware flashed to ${data.port || selectedPort || "board"}! Check onboard LED.`
+            : `[SUCCESS] Sketch compiled cleanly with 0 errors (${data.fqbn}).`;
+        setDeployLogs((prev) => [...prev, ...outputLines, doneLine]);
+        showToast(
+          mode === "upload"
+            ? `Flashed to ${data.port || selectedPort || "ESP32/Arduino"}!`
+            : "Compilation verified!"
+        );
+      } else {
+        setDeployStatus("error");
+        const failLine =
+          mode === "upload"
+            ? "[FAILED] Upload or compilation failed. Review logs above (hold BOOT button on ESP32 if stuck connecting)."
+            : "[FAILED] Compilation failed. Review syntax errors above.";
+        setDeployLogs((prev) => [...prev, ...outputLines, failLine]);
+        showToast("Build failed. Check console output.");
+      }
+    } catch {
+      setDeployStatus("error");
+      setDeployLogs((prev) => [
+        ...prev,
+        `[ERROR] Cannot reach FastAPI backend at ${API_BASE}/api/hardware/${mode}.`,
+      ]);
+      showToast("Backend connection error.");
+    } finally {
+      setHardwareBusy(null);
     }
   };
 
@@ -324,9 +445,13 @@ export default function CPEHubV2() {
     setReviewStatus(repo.status);
     setReviewRemarks(repo.profRemarks);
     setDeleteConfirmText("");
+    setDeployStatus("idle");
     setDeployLogs([`[READY] Repository '${repo.name}' loaded (${repo.device} • ${repo.file})`]);
     setRepoSubTab(defaultTab);
     setView("repo-detail");
+    if (repo.device !== "DOCKER-WEB") {
+      fetchHardwarePorts(true);
+    }
   };
 
   // ==================== GITHUB-STYLE CONTRIBUTION HEATMAP GENERATOR ====================
@@ -1085,7 +1210,7 @@ export default function CPEHubV2() {
                         Created by {activeRepo.ownerName} ({activeRepo.ownerId}) • Last push:{" "}
                         {activeRepo.updatedAt}
                       </p>
-                      {/* --- IDAGDAG DITO ANG GITEA BUTTON --- */}
+                      {/* Gitea Server Button */}
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <a
                           href={
@@ -1101,7 +1226,6 @@ export default function CPEHubV2() {
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       </div>
-                      {/* ------------------------------------ */}
                     </div>
                   </div>
 
@@ -1139,7 +1263,12 @@ export default function CPEHubV2() {
                       <GitCommit className="w-3.5 h-3.5" /> Commits ({activeRepo.commits.length})
                     </button>
                     <button
-                      onClick={() => setRepoSubTab("deploy")}
+                      onClick={() => {
+                        setRepoSubTab("deploy");
+                        if (activeRepo.device !== "DOCKER-WEB") {
+                          fetchHardwarePorts(true);
+                        }
+                      }}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
                         repoSubTab === "deploy"
                           ? "bg-white text-slate-950"
@@ -1210,7 +1339,7 @@ export default function CPEHubV2() {
                   </div>
                 )}
 
-                  {repoSubTab === "deploy" && (
+                {repoSubTab === "deploy" && (
                   <div className="bg-[#111623] border border-slate-800 rounded-2xl p-6 space-y-4">
                     {/* Gitea Remote & Clone Box */}
                     <div className="p-4 rounded-xl bg-[#0b0f19] border border-slate-800 space-y-2">
@@ -1241,29 +1370,120 @@ export default function CPEHubV2() {
                       </code>
                     </div>
 
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <Cpu className="w-4 h-4 text-indigo-400" /> Deployment Target:{" "}
-                        {activeRepo.device}
-                      </h3>
-                      <button
-                        onClick={() =>
-                          setDeployLogs((prev) => [
-                            ...prev,
-                            `[BUILD] Compiling ${activeRepo.file} for ${activeRepo.device}...`,
-                            `[FLASH] Upload successful! Monitoring serial output at 115200 baud.`,
-                          ])
-                        }
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white flex items-center gap-1.5"
-                      >
-                        <Play className="w-3.5 h-3.5" /> Compile & Deploy
-                      </button>
+                    {/* Hardware / Container Target Controls */}
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+                      <div>
+                        <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                          <Cpu className="w-4 h-4 text-indigo-400" /> Deployment Target:{" "}
+                          {activeRepo.device}
+                        </h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {activeRepo.device === "DOCKER-WEB"
+                            ? "Containerized web service target (Dockerfile)"
+                            : `Connected to C:\\arduino-cli\\arduino-cli.exe • Entry: ${activeRepo.file}`}
+                        </p>
+                      </div>
+
+                      {activeRepo.device !== "DOCKER-WEB" && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {/* Serial COM Port Selector */}
+                          <select
+                            value={selectedPort}
+                            onChange={(e) => setSelectedPort(e.target.value)}
+                            disabled={hardwareBusy !== null}
+                            aria-label="Select Serial COM Port"
+                            className="px-3 py-2 rounded-lg bg-[#0b0f19] border border-slate-700 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                          >
+                            {availablePorts.length === 0 ? (
+                              <option value="">Auto-detect COM Port</option>
+                            ) : (
+                              availablePorts.map((p) => (
+                                <option key={p.port} value={p.port}>
+                                  {p.port} — {p.boardName}
+                                </option>
+                              ))
+                            )}
+                          </select>
+
+                          {/* Refresh COM Ports Button */}
+                          <button
+                            type="button"
+                            onClick={() => fetchHardwarePorts(false)}
+                            disabled={loadingPorts || hardwareBusy !== null}
+                            title="Rescan USB COM Ports"
+                            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs text-slate-200 flex items-center gap-1.5 transition"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${loadingPorts ? "animate-spin" : ""}`}
+                            />
+                            <span className="hidden sm:inline">Scan Ports</span>
+                          </button>
+
+                          {/* Verify / Compile Only Button */}
+                          <button
+                            type="button"
+                            onClick={() => handleHardwareAction("compile")}
+                            disabled={hardwareBusy !== null}
+                            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                          >
+                            <Wrench className="w-3.5 h-3.5 text-amber-400" />
+                            {hardwareBusy === "compile" ? "Compiling..." : "Verify Compile"}
+                          </button>
+
+                          {/* Real Compile & Flash Button */}
+                          <button
+                            type="button"
+                            onClick={() => handleHardwareAction("upload")}
+                            disabled={hardwareBusy !== null}
+                            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            {hardwareBusy === "upload" ? "Flashing Board..." : "Compile & Flash"}
+                          </button>
+
+                          {/* Clear Console Button */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeployStatus("idle");
+                              setDeployLogs([
+                                `[READY] Repository '${activeRepo.name}' loaded (${activeRepo.device} • ${activeRepo.file})`,
+                              ]);
+                            }}
+                            disabled={hardwareBusy !== null}
+                            title="Clear Terminal Output"
+                            className="p-2 rounded-lg bg-[#0b0f19] hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <div className="bg-[#070a12] border border-slate-800 rounded-xl p-4 font-mono text-xs text-emerald-400 space-y-1.5 min-h-[160px]">
+
+                    {/* Compiler & Flashing Terminal Console */}
+                    <div
+                      className={`bg-[#070a12] border rounded-xl p-4 font-mono text-xs space-y-1.5 min-h-[180px] max-h-[340px] overflow-y-auto ${
+                        deployStatus === "error"
+                          ? "border-rose-500/40 text-rose-300"
+                          : deployStatus === "success"
+                          ? "border-emerald-500/40 text-emerald-300"
+                          : "border-slate-800 text-emerald-400"
+                      }`}
+                    >
                       {deployLogs.map((l, idx) => (
-                        <div key={idx}>{l}</div>
+                        <div key={idx} className="whitespace-pre-wrap break-words leading-relaxed">
+                          {l}
+                        </div>
                       ))}
                     </div>
+
+                    {activeRepo.device === "ESP32" && (
+                      <p className="text-[11px] text-slate-400">
+                        Tip: If flashing pauses on <span className="font-mono text-slate-300">Connecting........_____</span>, press and hold the{" "}
+                        <strong className="text-slate-200">BOOT</strong> button on your ESP32 board for 2 seconds until{" "}
+                        <span className="font-mono text-slate-300">Writing at 0x00010000...</span> appears.
+                      </p>
+                    )}
                   </div>
                 )}
 
