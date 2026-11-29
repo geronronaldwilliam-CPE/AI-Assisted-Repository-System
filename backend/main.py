@@ -2,6 +2,9 @@ import os
 import re
 import json
 import base64
+import shutil
+import tempfile
+import subprocess
 import urllib.request
 import urllib.error
 from datetime import datetime, timedelta
@@ -19,6 +22,7 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 GITEA_URL = os.getenv("GITEA_URL")
 GITEA_OWNER = os.getenv("GITEA_OWNER")
 GITEA_TOKEN = os.getenv("GITEA_TOKEN")
+ARDUINO_CLI_PATH = os.getenv("ARDUINO_CLI_PATH", r"C:\arduino-cli\arduino-cli.exe")
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -154,8 +158,130 @@ def delete_gitea_repo(repo_name: str):
     gitea_request("DELETE", f"/repos/{GITEA_OWNER}/{slug}")
 
 
+# ==================== ARDUINO-CLI HARDWARE ENGINE ====================
+def get_arduino_cli_bin() -> Optional[str]:
+    if os.path.isfile(ARDUINO_CLI_PATH):
+        return ARDUINO_CLI_PATH
+    return shutil.which("arduino-cli")
+
+
+def resolve_fqbn(device: str) -> str:
+    d = (device or "").strip().lower()
+    if "mega" in d:
+        return "arduino:avr:mega"
+    if "nano" in d:
+        return "arduino:avr:nano"
+    if "arduino" in d or "uno" in d:
+        return "arduino:avr:uno"
+    # Default sa ESP32-WROOM-32 Dev Module
+    return "esp32:esp32:esp32"
+
+
+def detect_serial_ports() -> list[dict]:
+    cli_bin = get_arduino_cli_bin()
+    if not cli_bin:
+        return []
+    try:
+        proc = subprocess.run(
+            [cli_bin, "board", "list", "--format", "json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
+
+        raw = json.loads(proc.stdout)
+        entries = raw.get("detected_ports", []) if isinstance(raw, dict) else raw
+        ports = []
+        for item in entries:
+            port_info = item.get("port", {})
+            address = port_info.get("address")
+            if not address:
+                continue
+            boards = item.get("matching_boards", [])
+            board_name = boards[0].get("name") if boards else port_info.get("protocol_label", "Serial Port (USB)")
+            fqbn = boards[0].get("fqbn", "") if boards else ""
+            ports.append({
+                "port": address,
+                "protocol": port_info.get("protocol", "serial"),
+                "boardName": board_name,
+                "fqbn": fqbn,
+            })
+        return ports
+    except Exception as e:
+        print(f"[arduino-cli board list error] {e}")
+        return []
+
+
+def run_arduino_cli(code: str, device: str, port: Optional[str] = None, upload: bool = False) -> dict:
+    cli_bin = get_arduino_cli_bin()
+    if not cli_bin:
+        raise HTTPException(
+            status_code=500,
+            detail=f"arduino-cli.exe not found at {ARDUINO_CLI_PATH}. Please verify installation.",
+        )
+
+    fqbn = resolve_fqbn(device)
+
+    if upload and not port:
+        detected = detect_serial_ports()
+        if not detected:
+            return {
+                "success": False,
+                "fqbn": fqbn,
+                "port": None,
+                "logs": "[ERROR] No USB COM port detected. Plug in your ESP32/Arduino board and check Device Manager.",
+            }
+        port = detected[0]["port"]
+
+    with tempfile.TemporaryDirectory(prefix="cpehub_build_") as tmp_dir:
+        # Kailangang kapareho ng pangalan ng folder ang .ino file para tanggapin ng arduino-cli
+        sketch_dir = os.path.join(tmp_dir, "cpehub_sketch")
+        os.makedirs(sketch_dir, exist_ok=True)
+        sketch_file = os.path.join(sketch_dir, "cpehub_sketch.ino")
+
+        with open(sketch_file, "w", encoding="utf-8") as f:
+            f.write(code)
+
+        cmd = [cli_bin, "compile", "--fqbn", fqbn]
+        if upload and port:
+            cmd.extend(["--upload", "-p", port])
+        cmd.append(sketch_dir)
+
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+            combined_output = "\n".join(
+                part.strip() for part in [proc.stdout, proc.stderr] if part and part.strip()
+            )
+            action_label = f"Compile & Flash ({port})" if upload else "Verify & Compile"
+            header = f"[CPE-HUB HARDWARE] {action_label} | Target FQBN: {fqbn}\n"
+            return {
+                "success": proc.returncode == 0,
+                "fqbn": fqbn,
+                "port": port,
+                "logs": header + (combined_output or "Completed with no output."),
+            }
+        except subprocess.TimeoutExpired:
+            return {
+                "success": False,
+                "fqbn": fqbn,
+                "port": port,
+                "logs": "[TIMEOUT] Compilation/Upload exceeded 120 seconds. Hold the BOOT button on ESP32 if flashing hangs.",
+            }
+
+
 # ==================== FASTAPI APP & CORS ====================
-app = FastAPI(title="CPE-Hub V2 PostgreSQL + Gitea API")
+app = FastAPI(title="CPE-Hub V2 PostgreSQL + Gitea + Hardware API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -273,6 +399,13 @@ class ProjectUpdate(BaseModel):
 class AdminReview(BaseModel):
     status: str
     profRemarks: str
+
+
+class HardwareRequest(BaseModel):
+    code: str
+    device: str = "ESP32"
+    port: Optional[str] = None
+    file: Optional[str] = "main.ino"
 
 
 # ==================== API ENDPOINTS ====================
@@ -407,3 +540,24 @@ def delete_project(project_id: int, db: Session = Depends(get_db)):
 def get_activity(email: str, db: Session = Depends(get_db)):
     logs = db.query(ActivityModel).filter(ActivityModel.email == email).all()
     return [{"email": a.email, "date": a.date, "count": a.count} for a in logs]
+
+
+# ==================== HARDWARE COMPILE & FLASH ENDPOINTS ====================
+@app.get("/api/hardware/ports")
+def list_hardware_ports():
+    cli_bin = get_arduino_cli_bin()
+    return {
+        "cliInstalled": bool(cli_bin),
+        "cliPath": cli_bin,
+        "ports": detect_serial_ports(),
+    }
+
+
+@app.post("/api/hardware/compile")
+def compile_hardware_sketch(req: HardwareRequest):
+    return run_arduino_cli(code=req.code, device=req.device, port=None, upload=False)
+
+
+@app.post("/api/hardware/upload")
+def upload_hardware_sketch(req: HardwareRequest):
+    return run_arduino_cli(code=req.code, device=req.device, port=req.port, upload=True)
