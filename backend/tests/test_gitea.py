@@ -83,6 +83,46 @@ def test_gitea_http_errors_are_not_treated_as_missing_repositories(monkeypatch):
         )
 
 
+def test_sync_additional_files_preserves_base64_file_bytes(monkeypatch):
+    monkeypatch.setattr(gitea, "GITEA_TOKEN", "test-token")
+    requests = []
+
+    def fake_request(method, endpoint, payload=None, *, allow_not_found=False):
+        requests.append((method, endpoint, payload, allow_not_found))
+        return None
+
+    monkeypatch.setattr(gitea, "gitea_request", fake_request)
+    content = "iVBORw0KGgo="
+    gitea.sync_additional_files_to_gitea(
+        "sample-repo",
+        [{"path": "images/logo.png", "content": content, "encoding": "base64"}],
+        "Add image",
+        "Student",
+        "student@ub.edu.ph",
+    )
+
+    assert requests[1][0] == "POST"
+    assert requests[1][2]["content"] == content
+    assert base64.b64decode(requests[1][2]["content"]) == b"\x89PNG\r\n\x1a\n"
+
+
+def test_get_repo_file_content_preserves_base64_encoding(monkeypatch):
+    monkeypatch.setattr(gitea, "GITEA_TOKEN", "test-token")
+    monkeypatch.setattr(
+        gitea,
+        "gitea_request",
+        lambda *_args, **_kwargs: {
+            "content": "iVBORw0KGgo=\n",
+            "encoding": "base64",
+        },
+    )
+
+    assert gitea.get_repo_file_content("sample-repo", "images/logo.png") == {
+        "content": "iVBORw0KGgo=",
+        "encoding": "base64",
+    }
+
+
 def test_create_compensates_gitea_when_database_commit_fails(monkeypatch):
     result = gitea.GiteaSyncResult(
         commit_sha="abc1234",

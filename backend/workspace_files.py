@@ -1,3 +1,5 @@
+import base64
+import binascii
 import os
 from pathlib import PurePosixPath
 from typing import Optional
@@ -22,7 +24,16 @@ def write_safe_extra_files(
         if os.path.commonpath([base_abs, target_abs]) != base_abs:
             continue
         os.makedirs(os.path.dirname(target_abs), exist_ok=True)
-        with open(target_abs, "w", encoding="utf-8") as file_handle:
-            file_handle.write(str(item.get("content", "")))
+        content = str(item.get("content", ""))
+        if item.get("encoding") == "base64":
+            try:
+                decoded_content = base64.b64decode(content, validate=True)
+            except (binascii.Error, ValueError) as error:
+                raise ValueError(f"Invalid Base64 content for {raw_path}.") from error
+            with open(target_abs, "wb") as file_handle:
+                file_handle.write(decoded_content)
+        else:
+            with open(target_abs, "w", encoding="utf-8") as file_handle:
+                file_handle.write(content)
         written.add(raw_path.lower())
     return written

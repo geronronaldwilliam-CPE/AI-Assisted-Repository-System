@@ -264,7 +264,11 @@ def _parse_files_json(raw: Optional[str]) -> list[dict]:
         parsed = json.loads(raw)
         if isinstance(parsed, list):
             return [
-                {"path": str(item.get("path", "")), "content": str(item.get("content", ""))}
+                {
+                    "path": str(item.get("path", "")),
+                    "content": str(item.get("content", "")),
+                    "encoding": item.get("encoding", "utf8"),
+                }
                 for item in parsed
                 if isinstance(item, dict) and item.get("path")
             ]
@@ -281,13 +285,19 @@ def _build_extra_gitea_files(
     collected: list[dict] = []
     seen = {entry_file.strip().lower()}
     if readme.strip():
-        collected.append({"path": "README.md", "content": readme})
+        collected.append({"path": "README.md", "content": readme, "encoding": "utf8"})
         seen.add("readme.md")
     for item in extra_files:
         path = str(item.get("path", "")).strip()
         if not path or path.lower() in seen:
             continue
-        collected.append({"path": path, "content": str(item.get("content", ""))})
+        collected.append(
+            {
+                "path": path,
+                "content": str(item.get("content", "")),
+                "encoding": item.get("encoding", "utf8"),
+            }
+        )
         seen.add(path.lower())
     return collected
 
@@ -1009,13 +1019,18 @@ def get_project_file_detail(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if safe_path.lower() == proj.file.lower():
-        return {"path": safe_path, "content": proj.code, "source": "database"}
+        return {"path": safe_path, "content": proj.code, "encoding": "utf8", "source": "database"}
     if safe_path.lower() == "readme.md" and (getattr(proj, "readme", "") or "").strip():
-        return {"path": safe_path, "content": proj.readme, "source": "database"}
+        return {"path": safe_path, "content": proj.readme, "encoding": "utf8", "source": "database"}
 
     for item in _parse_files_json(getattr(proj, "filesJson", "[]")):
         if item["path"].lower() == safe_path.lower():
-            return {"path": item["path"], "content": item["content"], "source": "database"}
+            return {
+                "path": item["path"],
+                "content": item["content"],
+                "encoding": item["encoding"],
+                "source": "database",
+            }
 
     try:
         remote_content = get_repo_file_content(proj.name, safe_path)
@@ -1023,7 +1038,12 @@ def get_project_file_detail(
         remote_content = None
     if remote_content is None:
         raise HTTPException(status_code=404, detail="File not found in repository.")
-    return {"path": safe_path, "content": remote_content, "source": "gitea"}
+    return {
+        "path": safe_path,
+        "content": remote_content["content"],
+        "encoding": remote_content["encoding"],
+        "source": "gitea",
+    }
 
 
 @router.get("/api/projects/{project_id}/commits/{sha}/diff")

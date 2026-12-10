@@ -26,7 +26,7 @@ def test_docker_build_writes_uploaded_folder_files(monkeypatch):
                 for fname in files:
                     full = os.path.join(root, fname)
                     rel = os.path.relpath(full, build_dir).replace("\\", "/")
-                    with open(full, "r", encoding="utf-8") as handle:
+                    with open(full, "rb") as handle:
                         captured_files[rel] = handle.read()
             return SimpleNamespace(returncode=0, stdout="Built", stderr="")
         raise AssertionError(f"Unexpected docker command: {cmd}")
@@ -39,12 +39,14 @@ def test_docker_build_writes_uploaded_folder_files(monkeypatch):
         extra_files=[
             {"path": "index.html", "content": "<h1>Custom Portfolio</h1>"},
             {"path": "css/style.css", "content": "body { color: navy; }"},
+            {"path": "images/logo.png", "content": "iVBORw0KGgo=", "encoding": "base64"},
         ],
     )
 
     assert result["success"] is True
-    assert captured_files["index.html"] == "<h1>Custom Portfolio</h1>"
-    assert captured_files["css/style.css"] == "body { color: navy; }"
+    assert captured_files["index.html"].decode("utf-8") == "<h1>Custom Portfolio</h1>"
+    assert captured_files["css/style.css"].decode("utf-8") == "body { color: navy; }"
+    assert captured_files["images/logo.png"] == b"\x89PNG\r\n\x1a\n"
     assert "Dockerfile" in captured_files
 
 
@@ -138,4 +140,47 @@ def test_docker_run_endpoint_accepts_uploaded_folder_files(monkeypatch):
     )
     assert res.status_code == 200
     assert res.json()["success"] is True
-    assert captured["extra_files"] == [{"path": "index.html", "content": "<h1>Hi</h1>"}]
+    assert captured["extra_files"] == [
+        {"path": "index.html", "content": "<h1>Hi</h1>", "encoding": "utf8"}
+    ]
+
+
+def test_docker_build_endpoint_forwards_base64_files(monkeypatch):
+    login = client.post(
+        "/api/login",
+        json={"email": "2320553@ub.edu.ph", "password": "admin"},
+        headers={"Origin": "http://localhost:3000"},
+    )
+    assert login.status_code == 200
+
+    captured = {}
+
+    def fake_build_image(repo_name, dockerfile_code, extra_files=None):
+        captured["extra_files"] = extra_files
+        return {"success": True, "imageName": "cpehub-site:latest", "logs": "OK"}
+
+    monkeypatch.setattr(routes, "build_docker_image", fake_build_image)
+    response = client.post(
+        "/api/docker/build",
+        json={
+            "repoName": "my-personal-webpage",
+            "code": "FROM nginx:alpine",
+            "files": [
+                {
+                    "path": "images/logo.png",
+                    "content": "iVBORw0KGgo=",
+                    "encoding": "base64",
+                }
+            ],
+        },
+        headers={"Origin": "http://localhost:3000"},
+    )
+
+    assert response.status_code == 200
+    assert captured["extra_files"] == [
+        {
+            "path": "images/logo.png",
+            "content": "iVBORw0KGgo=",
+            "encoding": "base64",
+        }
+    ]

@@ -1,4 +1,5 @@
 import base64
+import binascii
 import json
 import logging
 import re
@@ -317,10 +318,20 @@ def sync_additional_files_to_gitea(
         content = str(item.get("content", ""))
         if not file_path:
             continue
+        if item.get("encoding") == "base64":
+            try:
+                base64.b64decode(content, validate=True)
+            except (ValueError, binascii.Error) as error:
+                raise GiteaRequestError(
+                    f"Base64 content is invalid for {file_path}."
+                ) from error
+            encoded_content = content
+        else:
+            encoded_content = base64.b64encode(content.encode("utf-8")).decode("utf-8")
         endpoint = _file_endpoint(repo_name, file_path)
         existing = gitea_request("GET", endpoint, allow_not_found=True)
         payload = {
-            "content": base64.b64encode(content.encode("utf-8")).decode("utf-8"),
+            "content": encoded_content,
             "message": f"{commit_msg} ({file_path})",
             "branch": "main",
             "author": {"name": owner_name, "email": owner_email},
@@ -363,8 +374,8 @@ def get_repo_file_content(
     repo_name: str,
     file_path: str,
     ref: str = "main",
-) -> Optional[str]:
-    """Fetch and decode a single file's text content from Gitea."""
+) -> Optional[dict[str, str]]:
+    """Fetch a single file from Gitea while preserving its text or binary encoding."""
     if not GITEA_TOKEN:
         return None
     endpoint = f"{_file_endpoint(repo_name, file_path)}?ref={urllib.parse.quote(ref, safe='')}"
@@ -376,10 +387,14 @@ def get_repo_file_content(
         return None
     if data.get("encoding") == "base64":
         try:
-            return base64.b64decode(content).decode("utf-8", errors="replace")
-        except Exception:
+            raw_content = base64.b64decode(content)
+        except (ValueError, binascii.Error):
             return None
-    return content
+        return {
+            "content": base64.b64encode(raw_content).decode("ascii"),
+            "encoding": "base64",
+        }
+    return {"content": content, "encoding": "utf8"}
 
 
 def get_repo_commit_diff(repo_name: str, sha: str) -> Optional[str]:

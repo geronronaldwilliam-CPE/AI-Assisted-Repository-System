@@ -29,6 +29,7 @@ export interface CommitLog {
 export interface RepoFileItem {
   path: string;
   content: string;
+  encoding?: "utf8" | "base64";
 }
 
 export interface RepoFileEntry {
@@ -182,7 +183,12 @@ export const api = {
   projectFiles: (id: number) =>
     request<{ files: RepoFileEntry[] }>(`/api/projects/${id}/files`),
   projectFileContent: (id: number, path: string) =>
-    request<{ path: string; content: string; source: string }>(
+    request<{
+      path: string;
+      content: string;
+      encoding?: "utf8" | "base64";
+      source: string;
+    }>(
       `/api/projects/${id}/file?path=${encodeURIComponent(path)}`
     ),
   commitDiff: (id: number, sha: string) =>

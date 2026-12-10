@@ -36,6 +36,17 @@ const getThemeSnapshot = (): "dark" | "light" =>
 
 const getThemeServerSnapshot = (): "dark" | "light" => "dark";
 
+const IMAGE_EXTENSIONS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".ico",
+  ".svg",
+  ".bmp",
+]);
+
 export default function CPEHubV2() {
   const pathname = usePathname();
   const router = useRouter();
@@ -589,6 +600,29 @@ export default function CPEHubV2() {
     reader.readAsText(file);
   };
 
+  const readFileAsBase64 = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result ?? "");
+        const separator = result.indexOf("base64,");
+        if (separator < 0) {
+          reject(new Error(`Unable to read ${file.name} as Base64.`));
+          return;
+        }
+        resolve(result.slice(separator + "base64,".length));
+      };
+      reader.onerror = () => reject(reader.error ?? new Error(`Unable to read ${file.name}.`));
+      reader.readAsDataURL(file);
+    });
+  const readFileAsText = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(reader.error ?? new Error(`Unable to read ${file.name}.`));
+      reader.readAsText(file);
+    });
+
   const handleFolderUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     isEdit = false
@@ -596,34 +630,58 @@ export default function CPEHubV2() {
     const rawFiles = Array.from(e.target.files ?? []);
     if (rawFiles.length === 0) return;
 
-    const ignoredDirs = new Set([".git", "node_modules", ".next", "__pycache__", "dist", "build"]);
+    const ignoredDirs = new Set([
+      ".git",
+      ".vscode",
+      "node_modules",
+      "__pycache__",
+      ".next",
+      "venv",
+      "dist",
+      "build",
+    ]);
     const binaryExts = new Set([".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".pdf", ".zip", ".exe"]);
 
     const filtered = rawFiles
       .filter((file) => {
         const rel = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
         const parts = rel.split("/");
-        if (parts.some((p) => ignoredDirs.has(p))) return false;
+        if (parts.some((p) => ignoredDirs.has(p.toLowerCase()))) return false;
         const lower = file.name.toLowerCase();
         const ext = lower.includes(".") ? lower.slice(lower.lastIndexOf(".")) : "";
-        if (binaryExts.has(ext)) return false;
-        return file.size <= 512_000;
+        if (binaryExts.has(ext) && !IMAGE_EXTENSIONS.has(ext)) return false;
+        return file.size <= 5 * 1024 * 1024;
       })
       .slice(0, 50);
 
     if (filtered.length === 0) {
-      showToast("No supported text/code files found in that folder.");
+      showToast("No supported files under 5 MB found in that folder.");
       return;
     }
 
-    const loaded: RepoFileItem[] = await Promise.all(
-      filtered.map(async (file) => {
-        const rawRel = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
-        const slashIdx = rawRel.indexOf("/");
-        const cleanPath = slashIdx >= 0 ? rawRel.slice(slashIdx + 1) : rawRel;
-        return { path: cleanPath || file.name, content: await file.text() };
-      })
-    );
+    let loaded: RepoFileItem[];
+    try {
+      loaded = await Promise.all(
+        filtered.map(async (file): Promise<RepoFileItem> => {
+          const rawRel = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+          const slashIdx = rawRel.indexOf("/");
+          const cleanPath = slashIdx >= 0 ? rawRel.slice(slashIdx + 1) : rawRel;
+          const extIndex = file.name.lastIndexOf(".");
+          const ext = extIndex >= 0 ? file.name.slice(extIndex).toLowerCase() : "";
+          const isImage = IMAGE_EXTENSIONS.has(ext);
+          return {
+            path: cleanPath || file.name,
+            content: isImage ? await readFileAsBase64(file) : await readFileAsText(file),
+            encoding: isImage ? "base64" : "utf8",
+          };
+        })
+      );
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Unable to read one or more uploaded files."
+      );
+      return;
+    }
 
     const readmeEntry = loaded.find((item) => item.path.toLowerCase() === "readme.md");
     const targetDevice = isEdit
@@ -652,15 +710,19 @@ export default function CPEHubV2() {
       }
     } else {
       const preferred =
-        loaded.find((item) => item.path.toLowerCase().endsWith(".ino")) ||
-        loaded.find((item) => item.path.toLowerCase() === "main.py") ||
-        loaded.find((item) => item.path.toLowerCase() !== "readme.md") ||
-        loaded[0];
-      entryFile = preferred.path;
-      entryCode = preferred.content;
+        loaded.find((item) => item.encoding !== "base64" && item.path.toLowerCase().endsWith(".ino")) ||
+        loaded.find((item) => item.encoding !== "base64" && item.path.toLowerCase() === "main.py") ||
+        loaded.find((item) => item.encoding !== "base64" && item.path.toLowerCase() !== "readme.md");
+      if (preferred) {
+        entryFile = preferred.path;
+        entryCode = preferred.content;
+      } else {
+        entryFile = isEdit ? editFile ?? activeRepo?.file ?? "main.ino" : projFile;
+        entryCode = isEdit ? editCode ?? activeRepo?.code ?? "" : projCode;
+      }
       extraFiles = loaded.filter(
         (item) =>
-          item.path.toLowerCase() !== preferred.path.toLowerCase() &&
+          item.path.toLowerCase() !== entryFile.toLowerCase() &&
           item.path.toLowerCase() !== "readme.md"
       );
     }

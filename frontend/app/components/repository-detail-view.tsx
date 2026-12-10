@@ -181,6 +181,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
     repoId: number;
     path: string;
     content: string;
+    encoding?: "utf8" | "base64";
   } | null>(null);
   const [loadingFile, setLoadingFile] = useState(false);
 
@@ -214,6 +215,24 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
     selectedFile?.repoId === activeRepo.id ? selectedFile.path : activeRepo.file;
   const selectedFileContent =
     selectedFile?.repoId === activeRepo.id ? selectedFile.content : activeRepo.code;
+  const selectedFileEncoding =
+    selectedFile?.repoId === activeRepo.id ? selectedFile.encoding : "utf8";
+  const imageExtensions: Record<string, string> = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".svg": "image/svg+xml",
+    ".bmp": "image/bmp",
+  };
+  const selectedFileExtension = selectedFilePath
+    .slice(selectedFilePath.lastIndexOf("."))
+    .toLowerCase();
+  const selectedImageMime = imageExtensions[selectedFileExtension];
+  const isSelectedImage =
+    selectedFileEncoding === "base64" || Boolean(selectedImageMime);
   const expandedDiffSha = diffState?.repoId === activeRepo.id ? diffState.sha : null;
   const diffText = diffState?.repoId === activeRepo.id ? diffState.text : "";
 
@@ -262,6 +281,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
         repoId: activeRepo.id,
         path: filePath,
         content: localMatch.content,
+        encoding: localMatch.encoding ?? "utf8",
       });
       return;
     }
@@ -274,6 +294,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
         repoId: activeRepo.id,
         path: filePath,
         content: data.content,
+        encoding: data.encoding,
       });
     } catch {
       setSelectedFile({
@@ -534,9 +555,19 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                 </button>
               )}
             </div>
-            <pre className="p-5 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed bg-[#070a12] min-h-[240px]">
-              {loadingFile ? "Loading file from Gitea..." : selectedFileContent}
-            </pre>
+            {isSelectedImage && !loadingFile ? (
+              <div className="p-5 bg-[#070a12] min-h-[240px] flex items-start justify-center">
+                <img
+                  src={`data:${selectedImageMime ?? "image/png"};base64,${selectedFileContent}`}
+                  alt={selectedFilePath}
+                  className="max-w-full max-h-[600px] object-contain"
+                />
+              </div>
+            ) : (
+              <pre className="p-5 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed bg-[#070a12] min-h-[240px]">
+                {loadingFile ? "Loading file from Gitea..." : selectedFileContent}
+              </pre>
+            )}
           </div>
         </div>
       )}

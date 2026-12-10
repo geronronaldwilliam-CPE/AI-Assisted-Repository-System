@@ -1,9 +1,11 @@
-from typing import Optional
+import base64
+import binascii
+from typing import Literal, Optional
 
 import re
 from pathlib import PurePosixPath
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def _validate_safe_relative_path(value: str, label: str = "Filename") -> str:
@@ -26,11 +28,21 @@ def _validate_repo_name(value: str) -> str:
 class RepoFileItem(BaseModel):
     path: str
     content: str
+    encoding: Literal["utf8", "base64"] = "utf8"
 
     @field_validator("path")
     @classmethod
     def validate_path(cls, value: str) -> str:
         return _validate_safe_relative_path(value, "File path")
+
+    @model_validator(mode="after")
+    def validate_base64_content(self):
+        if self.encoding == "base64":
+            try:
+                base64.b64decode(self.content, validate=True)
+            except (binascii.Error, ValueError) as error:
+                raise ValueError("Base64 file content is invalid.") from error
+        return self
 
 
 class LoginRequest(BaseModel):
