@@ -1,12 +1,8 @@
-import { FolderOpen, GitCommit, Plus, Search } from "lucide-react";
-import type { Project, User } from "../api";
+import { FolderOpen, Plus, Search } from "lucide-react";
+import type { ActivityItem, Project, User } from "../api";
+import ContributionHeatmap from "./contribution-heatmap";
 import StatusBadge from "./status-badge";
 import UiIcon from "./ui-icon";
-
-interface HeatmapDay {
-  date: string;
-  count: number;
-}
 
 interface DashboardViewProps {
   user: User;
@@ -15,9 +11,8 @@ interface DashboardViewProps {
   loadingProjects: boolean;
   searchQuery: string;
   filterPlatform: string;
-  totalPushes: number;
-  heatmapDays: HeatmapDay[];
-  getHeatColor: (count: number) => string;
+  activity: ActivityItem[];
+  theme: "dark" | "light";
   onSearchChange: (value: string) => void;
   onFilterPlatformChange: (value: string) => void;
   onEnroll: () => void;
@@ -31,9 +26,8 @@ export default function DashboardView({
   loadingProjects,
   searchQuery,
   filterPlatform,
-  totalPushes,
-  heatmapDays,
-  getHeatColor,
+  activity,
+  theme,
   onSearchChange,
   onFilterPlatformChange,
   onEnroll,
@@ -116,7 +110,7 @@ export default function DashboardView({
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
                   filterPlatform === platform
                     ? "bg-indigo-600 text-white"
-                    : "bg-[#0b0f19] text-slate-400 hover:text-white border border-slate-800"
+                    : "bg-[var(--surface-3)] text-[var(--text-muted)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]"
                 }`}
               >
                 {platform}
@@ -160,21 +154,21 @@ export default function DashboardView({
                 <article
                   key={repo.id}
                   role="listitem"
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#0b0f19] border border-slate-800/90 hover:border-indigo-500/50 transition"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[var(--surface-3)] border border-[var(--border-subtle)] hover:border-indigo-500/50 transition"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <UiIcon icon={FolderOpen} size="md" className="text-indigo-400" />
-                      <span className="text-sm font-bold text-white hover:text-indigo-300">
+                      <span className="text-sm font-bold text-[var(--text-primary)] hover:text-[var(--accent-text)]">
                         {repo.name}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300">
+                      <span className="px-2 py-0.5 rounded bg-[var(--surface-control)] text-[10px] font-mono text-[var(--text-secondary)]">
                         {repo.device}
                       </span>
                       <StatusBadge status={repo.status} />
                     </div>
-                    <p className="text-xs text-slate-400">{repo.desc}</p>
-                    <div className="text-[11px] text-slate-500 flex items-center gap-3 pt-0.5">
+                    <p className="text-xs text-[var(--text-muted)]">{repo.desc}</p>
+                    <div className="text-[11px] text-[var(--text-muted)] flex items-center gap-3 pt-0.5">
                       <span>
                         Author: {repo.ownerName} ({repo.ownerId})
                       </span>
@@ -189,7 +183,7 @@ export default function DashboardView({
                       type="button"
                       onClick={() => onOpenRepository(repo)}
                       aria-label={`${user.role === "Admin" ? "Inspect and grade" : "Open"} ${repo.name}`}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600 text-xs text-white transition"
+                      className="px-3 py-1.5 rounded-lg bg-[var(--surface-control)] hover:bg-indigo-600 text-xs font-medium text-[var(--text-primary)] hover:text-white transition"
                     >
                       {user.role === "Admin" ? "Inspect & Grade" : "Open Repo"}
                     </button>
@@ -202,45 +196,7 @@ export default function DashboardView({
       </div>
 
       {user.role === "Student" && (
-        <div className="bg-[#111623] border border-slate-800 rounded-xl p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-xs font-semibold text-white flex items-center gap-2">
-                <UiIcon icon={GitCommit} size="md" className="text-emerald-400" />
-                Code Push & Commit Activity (Last 16 Weeks)
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                {totalPushes} total code contributions recorded across your repositories
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-              <span>Less</span>
-              <span className="w-3 h-3 rounded-sm bg-slate-800 border border-slate-700" />
-              <span className="w-3 h-3 rounded-sm bg-emerald-900 border border-emerald-700" />
-              <span className="w-3 h-3 rounded-sm bg-emerald-700 border border-emerald-500" />
-              <span className="w-3 h-3 rounded-sm bg-emerald-500 border-emerald-400" />
-              <span className="w-3 h-3 rounded-sm bg-emerald-400" />
-              <span>More</span>
-            </div>
-          </div>
-          <div className="overflow-x-auto pb-1">
-            <div
-              role="group"
-              className="grid grid-rows-7 grid-flow-col gap-1.5 w-max"
-              aria-label={`Daily contribution activity for the last 16 weeks; ${totalPushes} contributions in total`}
-            >
-              {heatmapDays.map((day) => (
-                <div
-                  key={day.date}
-                  role="img"
-                  aria-label={`${day.date}: ${day.count} contribution${day.count === 1 ? "" : "s"}`}
-                  title={`${day.date}: ${day.count} push(es)`}
-                  className={`w-3.5 h-3.5 rounded-[3px] border transition ${getHeatColor(day.count)}`}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
+        <ContributionHeatmap activity={activity} theme={theme} />
       )}
     </div>
   );

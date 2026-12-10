@@ -1,10 +1,12 @@
 import {
   LayoutDashboard,
   LogOut,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import type { User } from "../api";
 import UiIcon from "./ui-icon";
@@ -15,6 +17,8 @@ interface WorkspaceHeaderProps {
   user: User;
   view: WorkspaceView;
   assistantOpen: boolean;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
   onToggleAssistant: () => void;
   onDashboard: () => void;
   onEnroll: () => void;
@@ -25,6 +29,8 @@ export default function WorkspaceHeader({
   user,
   view,
   assistantOpen,
+  theme,
+  onToggleTheme,
   onToggleAssistant,
   onDashboard,
   onEnroll,
@@ -43,7 +49,7 @@ export default function WorkspaceHeader({
           className={`px-2 sm:px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border transition ${
             assistantOpen
               ? "bg-indigo-600 border-indigo-500 text-white shadow-[0_0_15px_rgba(79,70,229,0.4)]"
-              : "bg-[#111623] border-slate-700 text-indigo-300 hover:border-indigo-500"
+              : "bg-[var(--surface-2)] border-[var(--border-strong)] text-[var(--accent-text)] hover:border-indigo-500"
           }`}
         >
           {assistantOpen ? (
@@ -66,8 +72,8 @@ export default function WorkspaceHeader({
             <span
               className={`hidden md:inline-flex text-[10px] px-2 py-0.5 rounded-full font-semibold ${
                 user.role === "Admin"
-                  ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                  : "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+                  ? "bg-amber-500/15 text-amber-500 border border-amber-500/30"
+                  : "bg-indigo-500/15 text-[var(--accent-text)] border border-indigo-500/30"
               }`}
             >
               {user.role === "Admin" ? "INSTRUCTOR / ADMIN" : "STUDENT WORKSPACE"}
@@ -87,8 +93,8 @@ export default function WorkspaceHeader({
           aria-current={view === "dashboard" ? "page" : undefined}
           className={`px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
             view === "dashboard"
-              ? "bg-white text-slate-950"
-              : "text-slate-300 hover:bg-slate-800"
+              ? "bg-[var(--tab-active-bg)] text-[var(--tab-active-text)]"
+              : "text-[var(--text-secondary)] hover:bg-[var(--surface-control)]"
           }`}
         >
           <UiIcon icon={LayoutDashboard} size="sm" />
@@ -105,8 +111,8 @@ export default function WorkspaceHeader({
             aria-current={view === "enroll" ? "page" : undefined}
             className={`px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
               view === "enroll"
-                ? "bg-white text-slate-950"
-                : "text-slate-300 hover:bg-slate-800"
+                ? "bg-[var(--tab-active-bg)] text-[var(--tab-active-text)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--surface-control)]"
             }`}
           >
             <UiIcon icon={Plus} size="sm" />
@@ -116,15 +122,27 @@ export default function WorkspaceHeader({
       </nav>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] transition"
+        >
+          <UiIcon icon={theme === "dark" ? Sun : Moon} size="sm" />
+          <span className="hidden xl:inline">
+            {theme === "dark" ? "Light" : "Dark"}
+          </span>
+        </button>
         <div className="text-right hidden lg:block">
-          <div className="text-xs font-semibold text-white">{user.name}</div>
-          <div className="text-[10px] text-slate-400">{user.email}</div>
+          <div className="text-xs font-semibold text-[var(--text-primary)]">{user.name}</div>
+          <div className="text-[10px] text-[var(--text-muted)]">{user.email}</div>
         </div>
         <button
           type="button"
           onClick={onLogout}
           aria-label="Logout"
-          className="px-2 sm:px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-xs text-slate-300 hover:text-rose-300 flex items-center gap-1.5 transition"
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[var(--surface-control)] hover:bg-rose-500/20 border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] hover:text-[var(--danger-text)] transition"
         >
           <UiIcon icon={LogOut} size="sm" />
           <span className="hidden sm:inline">Logout</span>

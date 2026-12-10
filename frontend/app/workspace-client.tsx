@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   api,
@@ -20,10 +20,30 @@ import WorkspaceHeader from "./components/workspace-header";
 import UiIcon from "./components/ui-icon";
 import { useAiAssistant } from "./hooks/use-ai-assistant";
 
+const subscribeTheme = (callback: () => void) => {
+  window.addEventListener("storage", callback);
+  window.addEventListener("cpehub-theme-change", callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("cpehub-theme-change", callback);
+  };
+};
+
+const getThemeSnapshot = (): "dark" | "light" =>
+  window.localStorage.getItem("cpehub_theme") === "light" ? "light" : "dark";
+
+const getThemeServerSnapshot = (): "dark" | "light" => "dark";
+
 export default function CPEHubV2() {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    getThemeSnapshot,
+    getThemeServerSnapshot
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -102,6 +122,7 @@ export default function CPEHubV2() {
   const [loadingPorts, setLoadingPorts] = useState<boolean>(false);
   const [hardwareBusy, setHardwareBusy] = useState<"compile" | "upload" | null>(null);
   const [dockerBusy, setDockerBusy] = useState<"build" | "run" | "stop" | null>(null);
+  const [dockerPort, setDockerPort] = useState<number>(8080);
   const [dockerLiveUrl, setDockerLiveUrl] = useState<string | null>(null);
   const [dockerEngineReady, setDockerEngineReady] = useState<boolean | null>(null);
   const [deployStatus, setDeployStatus] = useState<"idle" | "success" | "error">("idle");
@@ -171,11 +192,23 @@ export default function CPEHubV2() {
       }
     };
 
-    restoreSession();
+    restoreSession().finally(() => {
+      if (!cancelled) setAuthChecking(false);
+    });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    window.localStorage.setItem("cpehub_theme", next);
+    window.dispatchEvent(new Event("cpehub-theme-change"));
+  };
 
   useEffect(() => {
     const validPath =
@@ -326,7 +359,10 @@ export default function CPEHubV2() {
           (c) => c.name === `cpehub-${expectedSlug}`
         );
         if (runningContainer) {
-          setDockerLiveUrl("http://localhost:8080");
+          const portMatch = runningContainer.ports.match(/:(\d+)->/);
+          const activePort = portMatch ? Number(portMatch[1]) : dockerPort;
+          setDockerPort(activePort);
+          setDockerLiveUrl(`http://localhost:${activePort}`);
         }
       }
 
@@ -359,7 +395,7 @@ export default function CPEHubV2() {
       mode === "build"
         ? `[DOCKER BUILD] Building container image from ${activeRepo.file} for '${activeRepo.name}'...`
         : mode === "run"
-        ? `[DOCKER DEPLOY] Building & starting container for '${activeRepo.name}' on port 8080...`
+        ? `[DOCKER DEPLOY] Building & starting container for '${activeRepo.name}' on port ${dockerPort}...`
         : `[DOCKER STOP] Stopping container for '${activeRepo.name}'...`;
 
     setDeployLogs((prev) => [...prev, startMsg]);
@@ -368,7 +404,7 @@ export default function CPEHubV2() {
       const data = await api.dockerAction(mode, {
         repoName: activeRepo.name,
         code: activeRepo.code,
-        hostPort: 8080,
+        hostPort: dockerPort,
       });
 
       const outputLines = String(data.logs || "")
@@ -579,26 +615,28 @@ export default function CPEHubV2() {
     }
   };
 
-  // ==================== GITHUB-STYLE CONTRIBUTION HEATMAP GENERATOR ====================
-  const generateHeatmapDays = () => {
-    const days = [];
-    for (let i = 111; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split("T")[0];
-      const found = activity.find((a) => a.date === dateStr);
-      days.push({ date: dateStr, count: found ? found.count : 0 });
-    }
-    return days;
-  };
-
-  const getHeatColor = (count: number) => {
-    if (count === 0) return "bg-slate-800/80 border-slate-800";
-    if (count === 1) return "bg-emerald-900 border-emerald-700";
-    if (count === 2) return "bg-emerald-700 border-emerald-500";
-    if (count === 3) return "bg-emerald-500 border-emerald-400";
-    return "bg-emerald-400 border-emerald-200 shadow-[0_0_8px_rgba(52,211,153,0.6)]";
-  };
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] flex items-center justify-center p-6">
+        <div
+          className="w-full max-w-5xl space-y-6"
+          role="status"
+          aria-label="Restoring workspace session"
+        >
+          <div className="h-14 rounded-xl bg-[var(--surface-2)] border border-[var(--border-subtle)] animate-pulse" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((item) => (
+              <div
+                key={item}
+                className="h-24 rounded-xl bg-[var(--surface-2)] border border-[var(--border-subtle)] animate-pulse"
+              />
+            ))}
+          </div>
+          <div className="h-64 rounded-xl bg-[var(--surface-2)] border border-[var(--border-subtle)] animate-pulse" />
+        </div>
+      </div>
+    );
+  }
 
   // ==================== 1. SIGN IN VIEW ====================
   if (!user) {
@@ -633,9 +671,6 @@ export default function CPEHubV2() {
     return roleMatch && platformMatch && searchMatch;
   });
 
-  const heatmapDays = generateHeatmapDays();
-  const totalPushes = activity.reduce((acc, item) => acc + item.count, 0);
-
   return (
     <div className="min-h-screen bg-[var(--canvas)] text-slate-100 flex flex-col">
       {/* Toast Notification */}
@@ -667,6 +702,8 @@ export default function CPEHubV2() {
         user={user}
         view={view}
         assistantOpen={aiSidebarOpen}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onToggleAssistant={() => setAiSidebarOpen((open) => !open)}
         onDashboard={() => navigateToView("dashboard")}
         onEnroll={() => {
@@ -702,9 +739,8 @@ export default function CPEHubV2() {
                 loadingProjects={loadingProjects}
                 searchQuery={searchQuery}
                 filterPlatform={filterPlatform}
-                totalPushes={totalPushes}
-                heatmapDays={heatmapDays}
-                getHeatColor={getHeatColor}
+                activity={activity}
+                theme={theme}
                 onSearchChange={setSearchQuery}
                 onFilterPlatformChange={setFilterPlatform}
                 onEnroll={() => navigateToView("enroll")}
@@ -773,6 +809,7 @@ export default function CPEHubV2() {
                 loadingPorts={loadingPorts}
                 hardwareBusy={hardwareBusy}
                 dockerBusy={dockerBusy}
+                dockerPort={dockerPort}
                 dockerLiveUrl={dockerLiveUrl}
                 dockerEngineReady={dockerEngineReady}
                 deployStatus={deployStatus}
@@ -783,6 +820,7 @@ export default function CPEHubV2() {
                 onFetchHardwarePorts={fetchHardwarePorts}
                 onHardwareAction={handleHardwareAction}
                 onFetchDockerStatus={fetchDockerStatus}
+                onDockerPortChange={setDockerPort}
                 onDockerAction={handleDockerAction}
                 onShowToast={showToast}
                 onSelectedPortChange={setSelectedPort}

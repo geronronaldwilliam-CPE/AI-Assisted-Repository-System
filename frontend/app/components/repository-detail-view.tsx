@@ -52,6 +52,7 @@ interface RepositoryDetailViewProps {
   loadingPorts: boolean;
   hardwareBusy: HardwareAction | null;
   dockerBusy: DockerAction | null;
+  dockerPort: number;
   dockerLiveUrl: string | null;
   dockerEngineReady: boolean | null;
   deployStatus: DeployStatus;
@@ -62,6 +63,7 @@ interface RepositoryDetailViewProps {
   onFetchHardwarePorts: (silent?: boolean) => void;
   onHardwareAction: (action: HardwareAction) => void;
   onFetchDockerStatus: (silent?: boolean) => void;
+  onDockerPortChange: (port: number) => void;
   onDockerAction: (action: DockerAction) => void;
   onShowToast: (message: string) => void;
   onSelectedPortChange: Dispatch<SetStateAction<string>>;
@@ -101,6 +103,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
     loadingPorts,
     hardwareBusy,
     dockerBusy,
+    dockerPort,
     dockerLiveUrl,
     dockerEngineReady,
     deployStatus,
@@ -111,6 +114,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
     onFetchHardwarePorts,
     onHardwareAction,
     onFetchDockerStatus,
+    onDockerPortChange,
     onDockerAction,
     onShowToast,
     onSelectedPortChange,
@@ -168,14 +172,14 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                       <div className="flex items-center gap-2.5 flex-wrap">
-                        <h2 className="text-xl font-bold text-white">{activeRepo.name}</h2>
-                        <span className="px-2.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-xs font-mono">
+                        <h2 className="text-xl font-bold text-[var(--text-primary)]">{activeRepo.name}</h2>
+                        <span className="px-2.5 py-0.5 rounded bg-indigo-500/15 text-[var(--accent-text)] text-xs font-mono">
                           {activeRepo.device}
                         </span>
                         <StatusBadge status={activeRepo.status} />
                       </div>
-                      <p className="text-xs text-slate-400 mt-1.5">{activeRepo.desc}</p>
-                      <p className="text-[11px] text-slate-500 mt-1">
+                      <p className="text-xs text-[var(--text-muted)] mt-1.5">{activeRepo.desc}</p>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-1">
                         Created by {activeRepo.ownerName} ({activeRepo.ownerId}) • Last push:{" "}
                         {activeRepo.updatedAt}
                       </p>
@@ -188,7 +192,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                           }
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-medium text-[var(--success-text)] transition"
                         >
                           <UiIcon icon={GitBranch} size="sm" />
                           Open in Gitea Server
@@ -230,8 +234,8 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                       onClick={() => selectRepositoryTab("code")}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
                         repoSubTab === "code"
-                          ? "bg-white text-slate-950"
-                          : "text-slate-300 hover:bg-slate-800"
+                          ? "bg-[var(--tab-active-bg)] text-[var(--tab-active-text)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-control)]"
                       }`}
                     >
                       <UiIcon icon={FileCode} size="sm" /> Source Code
@@ -246,8 +250,8 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                       onClick={() => selectRepositoryTab("commits")}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
                         repoSubTab === "commits"
-                          ? "bg-white text-slate-950"
-                          : "text-slate-300 hover:bg-slate-800"
+                          ? "bg-[var(--tab-active-bg)] text-[var(--tab-active-text)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-control)]"
                       }`}
                     >
                       <UiIcon icon={GitCommit} size="sm" /> Commits ({activeRepo.commits.length})
@@ -269,8 +273,8 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                       }}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
                         repoSubTab === "deploy"
-                          ? "bg-white text-slate-950"
-                          : "text-slate-300 hover:bg-slate-800"
+                          ? "bg-[var(--tab-active-bg)] text-[var(--tab-active-text)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-control)]"
                       }`}
                     >
                       <UiIcon icon={Terminal} size="sm" /> Deploy & Serial
@@ -285,8 +289,8 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                       onClick={() => selectRepositoryTab("settings")}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
                         repoSubTab === "settings"
-                          ? "bg-white text-slate-950"
-                          : "text-slate-300 hover:bg-slate-800"
+                          ? "bg-[var(--tab-active-bg)] text-[var(--tab-active-text)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-control)]"
                       }`}
                     >
                       {user.role === "Admin" ? (
@@ -368,10 +372,10 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     className="bg-[#111623] border border-slate-800 rounded-2xl p-6 space-y-4"
                   >
                     {/* Gitea Remote & Clone Box */}
-                    <div className="p-4 rounded-xl bg-[#0b0f19] border border-slate-800 space-y-2">
+                    <div className="p-4 rounded-xl bg-[var(--surface-3)] border border-[var(--border-subtle)] space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                          <UiIcon icon={GitBranch} size="sm" className="text-emerald-400" />
+                        <span className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
+                          <UiIcon icon={GitBranch} size="sm" className="text-emerald-500" />
                           Gitea Git Remote (Port 3001)
                         </span>
                         <button
@@ -384,12 +388,12 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             navigator.clipboard.writeText(cmd);
                             showToast("Copied git clone command to clipboard!");
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-[11px] font-medium text-white flex items-center gap-1.5 transition"
+                          className="px-2.5 py-1 rounded-lg bg-[var(--surface-control)] hover:bg-indigo-600 text-[11px] font-medium text-[var(--text-primary)] hover:text-white flex items-center gap-1.5 transition"
                         >
                           <UiIcon icon={Copy} size="xs" /> Copy git clone
                         </button>
                       </div>
-                      <code className="block p-2.5 rounded-lg bg-[#070a12] border border-slate-800/80 text-xs font-mono text-emerald-300 overflow-x-auto">
+                      <code className="block p-2.5 rounded-lg bg-[#070a12] border border-[var(--border-subtle)] text-xs font-mono text-emerald-300 overflow-x-auto">
                         git clone{" "}
                         {activeRepo.cloneUrl ||
                           `http://localhost:3001/cpehub_admin/${activeRepo.name.toLowerCase()}.git`}
@@ -399,15 +403,15 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     {/* Hardware OR Docker Container Controls */}
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
                       <div>
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
                           {activeRepo.device === "DOCKER-WEB" ? (
-                            <UiIcon icon={Box} size="md" className="text-sky-400" />
+                            <UiIcon icon={Box} size="md" className="text-sky-500" />
                           ) : (
-                            <UiIcon icon={Cpu} size="md" className="text-indigo-400" />
+                            <UiIcon icon={Cpu} size="md" className="text-indigo-500" />
                           )}{" "}
                           Deployment Target: {activeRepo.device}
                         </h3>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
+                        <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
                           {activeRepo.device === "DOCKER-WEB"
                             ? `Docker Engine (${
                                 dockerEngineReady === false
@@ -420,13 +424,28 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
 
                       {activeRepo.device === "DOCKER-WEB" ? (
                         <div className="flex flex-wrap items-center gap-2">
+                          {/* Host Port Selector for Running Multiple Containers */}
+                          <select
+                            value={dockerPort}
+                            onChange={(e) => onDockerPortChange(Number(e.target.value))}
+                            disabled={dockerBusy !== null}
+                            aria-label="Select Host Port"
+                            className="px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-indigo-500"
+                          >
+                            {[8080, 8081, 8082, 8083, 8084, 8085].map((port) => (
+                              <option key={port} value={port}>
+                                Port {port}
+                              </option>
+                            ))}
+                          </select>
+
                           {/* Check Docker Daemon Status */}
                           <button
                             type="button"
                             onClick={() => onFetchDockerStatus(false)}
                             disabled={dockerBusy !== null}
                             title="Check Docker Desktop Engine"
-                            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs text-slate-200 flex items-center gap-1.5 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] disabled:opacity-50 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition"
                           >
                             <UiIcon icon={RefreshCw} size="sm" />
                             <span className="hidden sm:inline">Docker Status</span>
@@ -437,21 +456,21 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             type="button"
                             onClick={() => onDockerAction("build")}
                             disabled={dockerBusy !== null}
-                            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] disabled:opacity-50 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition"
                           >
-                            <UiIcon icon={Wrench} size="sm" className="text-sky-400" />
+                            <UiIcon icon={Wrench} size="sm" className="text-sky-500" />
                             {dockerBusy === "build" ? "Building Image..." : "Build Image"}
                           </button>
 
-                          {/* Build & Run Container on Port 8080 */}
+                          {/* Build & Run Container on Selected Port */}
                           <button
                             type="button"
                             onClick={() => onDockerAction("run")}
                             disabled={dockerBusy !== null}
-                            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white transition"
                           >
                             <UiIcon icon={Play} size="sm" />
-                            {dockerBusy === "run" ? "Deploying..." : "Build & Run (8080)"}
+                            {dockerBusy === "run" ? "Deploying..." : `Build & Run (${dockerPort})`}
                           </button>
 
                           {/* Stop Container */}
@@ -459,7 +478,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             type="button"
                             onClick={() => onDockerAction("stop")}
                             disabled={dockerBusy !== null}
-                            className="px-3.5 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 disabled:opacity-50 border border-rose-500/40 text-xs font-semibold text-rose-300 flex items-center gap-1.5 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 disabled:opacity-50 border border-rose-500/40 text-xs font-semibold text-[var(--danger-text)] transition"
                           >
                             <UiIcon icon={Square} size="sm" />
                             {dockerBusy === "stop" ? "Stopping..." : "Stop"}
@@ -476,7 +495,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             }}
                             disabled={dockerBusy !== null}
                             title="Clear Terminal Output"
-                            className="p-2 rounded-lg bg-[#0b0f19] hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition"
+                            className="p-2 rounded-lg bg-[var(--surface-3)] hover:bg-[var(--surface-control)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition"
                           >
                             <UiIcon icon={RotateCcw} size="sm" />
                           </button>
@@ -489,7 +508,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             onChange={(e) => setSelectedPort(e.target.value)}
                             disabled={hardwareBusy !== null}
                             aria-label="Select Serial COM Port"
-                            className="px-3 py-2 rounded-lg bg-[#0b0f19] border border-slate-700 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                            className="px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-indigo-500"
                           >
                             {availablePorts.length === 0 ? (
                               <option value="">Auto-detect COM Port</option>
@@ -508,7 +527,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             onClick={() => fetchHardwarePorts(false)}
                             disabled={loadingPorts || hardwareBusy !== null}
                             title="Rescan USB COM Ports"
-                            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs text-slate-200 flex items-center gap-1.5 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] disabled:opacity-50 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition"
                           >
                             <UiIcon
                               icon={RefreshCw}
@@ -523,9 +542,9 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             type="button"
                             onClick={() => handleHardwareAction("compile")}
                             disabled={hardwareBusy !== null}
-                            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] disabled:opacity-50 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition"
                           >
-                            <UiIcon icon={Wrench} size="sm" className="text-amber-400" />
+                            <UiIcon icon={Wrench} size="sm" className="text-amber-500" />
                             {hardwareBusy === "compile" ? "Compiling..." : "Verify Compile"}
                           </button>
 
@@ -534,7 +553,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             type="button"
                             onClick={() => handleHardwareAction("upload")}
                             disabled={hardwareBusy !== null}
-                            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 transition"
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white transition"
                           >
                             <UiIcon icon={Play} size="sm" />
                             {hardwareBusy === "upload" ? "Flashing Board..." : "Compile & Flash"}
@@ -551,7 +570,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                             }}
                             disabled={hardwareBusy !== null}
                             title="Clear Terminal Output"
-                            className="p-2 rounded-lg bg-[#0b0f19] hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition"
+                            className="p-2 rounded-lg bg-[var(--surface-3)] hover:bg-[var(--surface-control)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition"
                           >
                             <UiIcon icon={RotateCcw} size="sm" />
                           </button>
@@ -562,9 +581,9 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     {/* Live Container Link Banner when DOCKER-WEB is active */}
                     {activeRepo.device === "DOCKER-WEB" && dockerLiveUrl && (
                       <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3">
-                        <div className="text-xs text-emerald-300">
+                        <div className="text-xs text-[var(--success-text)]">
                           Container is running and serving HTTP traffic at{" "}
-                          <span className="font-mono font-bold text-white">{dockerLiveUrl}</span>
+                          <span className="font-mono font-bold text-[var(--text-primary)]">{dockerLiveUrl}</span>
                         </div>
                         <a
                           href={dockerLiveUrl}
