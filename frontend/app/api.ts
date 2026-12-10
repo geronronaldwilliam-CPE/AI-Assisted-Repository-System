@@ -26,6 +26,16 @@ export interface CommitLog {
   date: string;
 }
 
+export interface RepoFileItem {
+  path: string;
+  content: string;
+}
+
+export interface RepoFileEntry {
+  path: string;
+  source: string;
+}
+
 export interface Project {
   id: number;
   name: string;
@@ -33,6 +43,8 @@ export interface Project {
   device: string;
   file: string;
   code: string;
+  readme?: string;
+  files?: RepoFileItem[];
   ownerEmail: string;
   ownerName: string;
   ownerId: string;
@@ -56,6 +68,8 @@ export interface ProjectCreatePayload {
   device: string;
   file: string;
   code: string;
+  readme?: string;
+  files?: RepoFileItem[];
   ownerEmail: string;
   ownerName: string;
   ownerId: string;
@@ -67,6 +81,8 @@ export interface ProjectUpdatePayload {
   device: string;
   file: string;
   code: string;
+  readme?: string;
+  files?: RepoFileItem[];
   commitMessage: string;
 }
 
@@ -114,11 +130,27 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
+export function getSerialWsUrl(port: string, baud: number): string {
+  const wsBase = API_BASE.replace(/^http/i, "ws");
+  const params = new URLSearchParams({ port, baud: String(baud) });
+  return `${wsBase}/api/hardware/serial/ws?${params.toString()}`;
+}
+
 export const api = {
   login: (email: string, password: string) =>
     request<{ status: string; user: User }>("/api/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+    }),
+  register: (body: {
+    name: string;
+    email: string;
+    studentId: string;
+    password: string;
+  }) =>
+    request<{ status: string; user: User }>("/api/register", {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
   me: () =>
     request<{ status: string; user: User }>("/api/me"),
@@ -147,6 +179,16 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  projectFiles: (id: number) =>
+    request<{ files: RepoFileEntry[] }>(`/api/projects/${id}/files`),
+  projectFileContent: (id: number, path: string) =>
+    request<{ path: string; content: string; source: string }>(
+      `/api/projects/${id}/file?path=${encodeURIComponent(path)}`
+    ),
+  commitDiff: (id: number, sha: string) =>
+    request<{ sha: string; available: boolean; diff: string }>(
+      `/api/projects/${id}/commits/${encodeURIComponent(sha)}/diff`
+    ),
   hardwarePorts: () =>
     request<{
       status: "ready" | "unavailable";
@@ -161,6 +203,7 @@ export const api = {
       device: string;
       port: string | null;
       file: string;
+      files?: RepoFileItem[];
     }
   ) =>
     request<{
@@ -187,6 +230,7 @@ export const api = {
       repoName: string;
       code: string;
       hostPort: number;
+      files?: RepoFileItem[];
     }
   ) =>
     request<{
@@ -196,6 +240,21 @@ export const api = {
       url?: string | null;
       logs: string;
     }>(`/api/docker/${mode}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  aiChat: (body: {
+    message: string;
+    projectId: number | null;
+    deployLogs?: string[];
+    history?: Array<{ sender: "user" | "ai"; text: string }>;
+  }) =>
+    request<{
+      reply: string;
+      provider: string;
+      model: string;
+      configured: boolean;
+    }>("/api/ai/chat", {
       method: "POST",
       body: JSON.stringify(body),
     }),

@@ -13,6 +13,8 @@ class ProjectModel(Base):
     device = Column(String(50), nullable=False)
     file = Column(String(150), nullable=False)
     code = Column(Text, nullable=False)
+    readme = Column(Text, default="", nullable=False)
+    filesJson = Column(Text, default="[]", nullable=False)
     ownerEmail = Column(String(150), nullable=False)
     ownerName = Column(String(150), nullable=False)
     ownerId = Column(String(50), nullable=False)

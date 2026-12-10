@@ -43,14 +43,19 @@ def create_app() -> FastAPI:
                 return response
         try:
             response = await call_next(request)
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "request failed request_id=%s method=%s path=%s",
                 request_id,
                 request.method,
                 request.url.path,
             )
-            raise
+            response = JSONResponse(
+                status_code=500,
+                content={"detail": f"Internal server error ({type(exc).__name__})."},
+            )
+            response.headers["X-Request-ID"] = request_id
+            return response
         response.headers["X-Request-ID"] = request_id
         logger.info(
             "request complete request_id=%s method=%s path=%s status=%s duration_ms=%d",

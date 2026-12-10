@@ -3,12 +3,77 @@ from typing import Optional
 import re
 from pathlib import PurePosixPath
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
+
+
+def _validate_safe_relative_path(value: str, label: str = "Filename") -> str:
+    cleaned = value.strip().replace("\\", "/")
+    path = PurePosixPath(cleaned)
+    if not cleaned or path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"{label} must be a safe relative path.")
+    return cleaned
+
+
+def _validate_repo_name(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned or len(cleaned) > 150:
+        raise ValueError("Repository name must be between 1 and 150 characters.")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]*", cleaned):
+        raise ValueError("Repository name contains unsupported characters.")
+    return cleaned
+
+
+class RepoFileItem(BaseModel):
+    path: str
+    content: str
+
+    @field_validator("path")
+    @classmethod
+    def validate_path(cls, value: str) -> str:
+        return _validate_safe_relative_path(value, "File path")
 
 
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class RegisterRequest(BaseModel):
+    name: str
+    email: str
+    studentId: str
+    password: str
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned or len(cleaned) > 150:
+            raise ValueError("Name must be between 1 and 150 characters.")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", cleaned):
+            raise ValueError("Enter a valid institutional email address.")
+        return cleaned
+
+    @field_validator("studentId")
+    @classmethod
+    def validate_student_id(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned or len(cleaned) > 50:
+            raise ValueError("Student ID must be between 1 and 50 characters.")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        if len(value) < 6:
+            raise ValueError("Password must be at least 6 characters.")
+        return value
 
 
 class ProjectCreate(BaseModel):
@@ -17,6 +82,8 @@ class ProjectCreate(BaseModel):
     device: str
     file: str
     code: str
+    readme: str = ""
+    files: list[RepoFileItem] = Field(default_factory=list)
     ownerEmail: str
     ownerName: str
     ownerId: str
@@ -24,29 +91,20 @@ class ProjectCreate(BaseModel):
     @field_validator("name")
     @classmethod
     def validate_name(cls, value: str) -> str:
-        value = value.strip()
-        if not value or len(value) > 150:
-            raise ValueError("Repository name must be between 1 and 150 characters.")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]*", value):
-            raise ValueError("Repository name contains unsupported characters.")
-        return value
+        return _validate_repo_name(value)
 
     @field_validator("desc")
     @classmethod
     def validate_description(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
+        cleaned = value.strip()
+        if not cleaned:
             raise ValueError("Description cannot be empty.")
-        return value
+        return cleaned
 
     @field_validator("file")
     @classmethod
     def validate_file(cls, value: str) -> str:
-        value = value.strip().replace("\\", "/")
-        path = PurePosixPath(value)
-        if not value or path.is_absolute() or ".." in path.parts:
-            raise ValueError("Entry filename must be a safe relative path.")
-        return value
+        return _validate_safe_relative_path(value, "Entry filename")
 
 
 class ProjectUpdate(BaseModel):
@@ -55,34 +113,27 @@ class ProjectUpdate(BaseModel):
     device: str
     file: str
     code: str
+    readme: str = ""
+    files: list[RepoFileItem] = Field(default_factory=list)
     commitMessage: Optional[str] = "Updated source code"
 
     @field_validator("name")
     @classmethod
     def validate_name(cls, value: str) -> str:
-        value = value.strip()
-        if not value or len(value) > 150:
-            raise ValueError("Repository name must be between 1 and 150 characters.")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]*", value):
-            raise ValueError("Repository name contains unsupported characters.")
-        return value
+        return _validate_repo_name(value)
 
     @field_validator("desc")
     @classmethod
     def validate_description(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
+        cleaned = value.strip()
+        if not cleaned:
             raise ValueError("Description cannot be empty.")
-        return value
+        return cleaned
 
     @field_validator("file")
     @classmethod
     def validate_file(cls, value: str) -> str:
-        value = value.strip().replace("\\", "/")
-        path = PurePosixPath(value)
-        if not value or path.is_absolute() or ".." in path.parts:
-            raise ValueError("Entry filename must be a safe relative path.")
-        return value
+        return _validate_safe_relative_path(value, "Entry filename")
 
 
 class AdminReview(BaseModel):
@@ -103,20 +154,22 @@ class HardwareRequest(BaseModel):
     device: str = "ESP32"
     port: Optional[str] = None
     file: Optional[str] = "main.ino"
+    files: list[RepoFileItem] = Field(default_factory=list)
 
 
 class DockerRequest(BaseModel):
     repoName: str
     code: str
     hostPort: int = 8080
+    files: list[RepoFileItem] = Field(default_factory=list)
 
     @field_validator("repoName")
     @classmethod
     def validate_repo_name(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
+        cleaned = value.strip()
+        if not cleaned:
             raise ValueError("Repository name cannot be empty.")
-        return value
+        return cleaned
 
     @field_validator("hostPort")
     @classmethod
@@ -125,7 +178,22 @@ class DockerRequest(BaseModel):
             raise ValueError("Host port must be between 1 and 65535.")
         return value
 
-class DockerRequest(BaseModel):
-    repoName: str
-    code: str
-    hostPort: int = 8080
+
+class AiChatHistoryItem(BaseModel):
+    sender: str
+    text: str
+
+
+class AiChatRequest(BaseModel):
+    message: str
+    projectId: Optional[int] = None
+    deployLogs: list[str] = Field(default_factory=list)
+    history: list[AiChatHistoryItem] = Field(default_factory=list)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Message cannot be empty.")
+        return cleaned

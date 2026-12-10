@@ -1,5 +1,6 @@
 import html
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -7,6 +8,7 @@ import tempfile
 from typing import Optional
 
 from gitea import slugify_repo_name
+from workspace_files import write_safe_extra_files
 
 
 logger = logging.getLogger("cpehub.docker")
@@ -105,22 +107,27 @@ def _build_with_binary(
     docker_bin: str,
     repo_name: str,
     dockerfile_code: str,
+    extra_files: Optional[list[dict]] = None,
 ) -> dict:
     _, image_name, _ = _docker_identifiers(repo_name)
     escaped_name = html.escape(repo_name)
 
     with tempfile.TemporaryDirectory(prefix="cpehub_docker_") as tmp_dir:
-        dockerfile_path = f"{tmp_dir}/Dockerfile"
+        written_paths = write_safe_extra_files(tmp_dir, extra_files)
+        has_index = "index.html" in written_paths
+
+        dockerfile_path = os.path.join(tmp_dir, "Dockerfile")
         with open(dockerfile_path, "w", encoding="utf-8") as file_handle:
             file_handle.write(dockerfile_code)
 
         # Fallback static page in case the Dockerfile uses COPY . . or COPY index.html.
-        fallback_index = f"{tmp_dir}/index.html"
-        with open(fallback_index, "w", encoding="utf-8") as file_handle:
-            file_handle.write(
-                f"<h1>CPE-Hub V2 Container: {escaped_name}</h1>"
-                "<p>Container deployed successfully.</p>"
-            )
+        if not has_index:
+            fallback_index = os.path.join(tmp_dir, "index.html")
+            with open(fallback_index, "w", encoding="utf-8") as file_handle:
+                file_handle.write(
+                    f"<h1>CPE-Hub V2 Container: {escaped_name}</h1>"
+                    "<p>Container deployed successfully.</p>"
+                )
 
         try:
             proc = subprocess.run(
@@ -150,18 +157,25 @@ def _build_with_binary(
             }
 
 
-def build_docker_image(repo_name: str, dockerfile_code: str) -> dict:
-    """Build a Docker image from the submitted Dockerfile contents."""
+def build_docker_image(
+    repo_name: str,
+    dockerfile_code: str,
+    extra_files: Optional[list[dict]] = None,
+) -> dict:
+    """Build a Docker image from the submitted Dockerfile and optional folder files."""
     ok, docker_or_err = check_docker_daemon()
     if not ok:
         return {"success": False, "imageName": None, "logs": docker_or_err}
-    return _build_with_binary(docker_or_err, repo_name, dockerfile_code)
+    return _build_with_binary(
+        docker_or_err, repo_name, dockerfile_code, extra_files=extra_files
+    )
 
 
 def run_docker_container(
     repo_name: str,
     dockerfile_code: str,
     host_port: int = 8080,
+    extra_files: Optional[list[dict]] = None,
 ) -> dict:
     """Build the Docker image and start a detached container mapped to host_port."""
     ok, docker_or_err = check_docker_daemon()
@@ -174,7 +188,9 @@ def run_docker_container(
             "logs": docker_or_err,
         }
 
-    build_res = _build_with_binary(docker_or_err, repo_name, dockerfile_code)
+    build_res = _build_with_binary(
+        docker_or_err, repo_name, dockerfile_code, extra_files=extra_files
+    )
     if not build_res["success"]:
         return {
             "success": False,

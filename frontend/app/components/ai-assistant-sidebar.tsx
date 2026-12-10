@@ -9,6 +9,7 @@ interface AiAssistantSidebarProps {
   user: User;
   messages: ChatMessage[];
   isTyping: boolean;
+  activeModel: string;
   input: string;
   onClose: () => void;
   onSendMessage: (prompt?: string) => void;
@@ -21,6 +22,7 @@ export default function AiAssistantSidebar({
   user,
   messages,
   isTyping,
+  activeModel,
   input,
   onClose,
   onSendMessage,
@@ -42,7 +44,7 @@ export default function AiAssistantSidebar({
           <div>
             <div className="text-xs font-bold text-[var(--text-primary)]">CPE-Hub AI Assistant</div>
             <div className="text-[10px] text-[var(--text-muted)]">
-              {activeRepo ? `Context: ${activeRepo.name}` : "Workspace Ready"}
+              {activeRepo ? `${activeRepo.name} • ${activeModel}` : `Workspace • ${activeModel}`}
             </div>
           </div>
         </div>
@@ -73,7 +75,7 @@ export default function AiAssistantSidebar({
             className={`flex ${message.sender === "user" ? "justify-end" : "justify-start"}`}
           >
             <div
-              className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+              className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
                 message.sender === "user"
                   ? "bg-indigo-600 text-white rounded-br-sm"
                   : "bg-[var(--surface-3)] border border-[var(--border-subtle)] text-[var(--text-secondary)] rounded-bl-sm"

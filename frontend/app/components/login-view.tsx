@@ -1,4 +1,4 @@
-import type { FormEventHandler } from "react";
+import { useState, type FormEventHandler } from "react";
 
 interface LoginViewProps {
   authError: string;
@@ -9,6 +9,12 @@ interface LoginViewProps {
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
   onSubmit: FormEventHandler<HTMLFormElement>;
+  onRegister: (body: {
+    name: string;
+    email: string;
+    studentId: string;
+    password: string;
+  }) => Promise<void>;
   onQuickFill: (role: "student" | "admin") => void;
 }
 
@@ -21,12 +27,29 @@ export default function LoginView({
   onEmailChange,
   onPasswordChange,
   onSubmit,
+  onRegister,
   onQuickFill,
 }: LoginViewProps) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [regName, setRegName] = useState("");
+  const [regStudentId, setRegStudentId] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+
+  const handleRegisterSubmit: FormEventHandler<HTMLFormElement> = async (event) => {
+    event.preventDefault();
+    await onRegister({
+      name: regName,
+      email: regEmail,
+      studentId: regStudentId,
+      password: regPassword,
+    });
+  };
+
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex items-center justify-center p-4">
       <div className="cpe-card w-full max-w-md p-8">
-        <div className="flex flex-col items-center text-center mb-6">
+        <div className="flex flex-col items-center text-center mb-5">
           <div className="w-12 h-12 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white text-lg mb-3">
             UB
           </div>
@@ -34,6 +57,31 @@ export default function LoginView({
           <p className="text-xs text-slate-400 mt-1">
             University of Batangas Lipa Campus • Engineering Repository
           </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--surface-3)] border border-[var(--border-subtle)] mb-5">
+          <button
+            type="button"
+            onClick={() => setMode("login")}
+            className={`py-2 rounded-lg text-xs font-semibold transition ${
+              mode === "login"
+                ? "bg-indigo-600 text-white"
+                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("register")}
+            className={`py-2 rounded-lg text-xs font-semibold transition ${
+              mode === "register"
+                ? "bg-indigo-600 text-white"
+                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Student Sign-Up
+          </button>
         </div>
 
         {authError && (
@@ -45,65 +93,138 @@ export default function LoginView({
           </div>
         )}
 
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="login-email" className="block text-xs text-slate-300 mb-1">
-              UB Institutional Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              value={email}
-              onChange={(event) => onEmailChange(event.target.value)}
-              required
-              className="cpe-field w-full px-3.5 py-2.5 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="login-password" className="block text-xs text-slate-300 mb-1">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              value={password}
-              onChange={(event) => onPasswordChange(event.target.value)}
-              placeholder="••••••••"
-              required
-              className="cpe-field w-full px-3.5 py-2.5 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={authBusy}
-            className="cpe-button cpe-button-primary w-full"
-          >
-            {authBusy ? "Signing In..." : "Sign In"}
-          </button>
-        </form>
+        {mode === "login" ? (
+          <>
+            <form onSubmit={onSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="login-email" className="block text-xs text-slate-300 mb-1">
+                  UB Institutional Email
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => onEmailChange(event.target.value)}
+                  required
+                  className="cpe-field w-full px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="login-password" className="block text-xs text-slate-300 mb-1">
+                  Password
+                </label>
+                <input
+                  id="login-password"
+                  type="password"
+                  value={password}
+                  onChange={(event) => onPasswordChange(event.target.value)}
+                  placeholder="••••••••"
+                  required
+                  className="cpe-field w-full px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="cpe-button cpe-button-primary w-full"
+              >
+                {authBusy ? "Signing In..." : "Sign In"}
+              </button>
+            </form>
 
-        {showDemoQuickFill && (
-          <div className="mt-6 pt-5 border-t border-slate-800/80">
-            <p className="text-[11px] text-slate-400 text-center mb-2.5">
-              Quick Fill Demo Accounts:
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onQuickFill("student")}
-                className="py-2 px-3 rounded-lg bg-slate-800/70 hover:bg-slate-800 text-xs text-slate-200 border border-slate-700"
-              >
-                Student Account
-              </button>
-              <button
-                type="button"
-                onClick={() => onQuickFill("admin")}
-                className="py-2 px-3 rounded-lg bg-indigo-950/60 hover:bg-indigo-900/60 text-xs text-indigo-300 border border-indigo-800/60"
-              >
-                Admin / Prof Account
-              </button>
+            {showDemoQuickFill && (
+              <div className="mt-6 pt-5 border-t border-slate-800/80">
+                <p className="text-[11px] text-slate-400 text-center mb-2.5">
+                  Quick Fill Demo Accounts:
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onQuickFill("student")}
+                    className="py-2 px-3 rounded-lg bg-slate-800/70 hover:bg-slate-800 text-xs text-slate-200 border border-slate-700"
+                  >
+                    Student Account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onQuickFill("admin")}
+                    className="py-2 px-3 rounded-lg bg-indigo-950/60 hover:bg-indigo-900/60 text-xs text-indigo-300 border border-indigo-800/60"
+                  >
+                    Admin / Prof Account
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="reg-name" className="block text-xs text-slate-300 mb-1">
+                  Full Name *
+                </label>
+                <input
+                  id="reg-name"
+                  type="text"
+                  value={regName}
+                  onChange={(event) => setRegName(event.target.value)}
+                  placeholder="Juan Dela Cruz"
+                  required
+                  className="cpe-field w-full px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="reg-student-id" className="block text-xs text-slate-300 mb-1">
+                  Student ID *
+                </label>
+                <input
+                  id="reg-student-id"
+                  type="text"
+                  value={regStudentId}
+                  onChange={(event) => setRegStudentId(event.target.value)}
+                  placeholder="2320554"
+                  required
+                  className="cpe-field w-full px-3 py-2 text-sm"
+                />
+              </div>
             </div>
-          </div>
+            <div>
+              <label htmlFor="reg-email" className="block text-xs text-slate-300 mb-1">
+                UB Institutional Email *
+              </label>
+              <input
+                id="reg-email"
+                type="email"
+                value={regEmail}
+                onChange={(event) => setRegEmail(event.target.value)}
+                placeholder="2320554@ub.edu.ph"
+                required
+                className="cpe-field w-full px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="reg-password" className="block text-xs text-slate-300 mb-1">
+                Password (min. 6 characters) *
+              </label>
+              <input
+                id="reg-password"
+                type="password"
+                value={regPassword}
+                onChange={(event) => setRegPassword(event.target.value)}
+                placeholder="••••••••"
+                minLength={6}
+                required
+                className="cpe-field w-full px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={authBusy}
+              className="cpe-button cpe-button-primary w-full"
+            >
+              {authBusy ? "Creating Account..." : "Create Student Account"}
+            </button>
+          </form>
         )}
       </div>
     </div>

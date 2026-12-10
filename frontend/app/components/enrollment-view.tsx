@@ -1,6 +1,6 @@
 import type { ChangeEventHandler } from "react";
-import { Upload, X } from "lucide-react";
-import type { User } from "../api";
+import { FileText, FolderUp, Upload, X } from "lucide-react";
+import type { RepoFileItem, User } from "../api";
 import UiIcon from "./ui-icon";
 
 interface EnrollmentViewProps {
@@ -11,6 +11,8 @@ interface EnrollmentViewProps {
   device: string;
   filename: string;
   code: string;
+  readme: string;
+  extraFiles: RepoFileItem[];
   mutationBusy: string | null;
   onStepChange: (step: number) => void;
   onNameChange: (value: string) => void;
@@ -18,7 +20,10 @@ interface EnrollmentViewProps {
   onDeviceChange: (value: string) => void;
   onFilenameChange: (value: string) => void;
   onCodeChange: (value: string) => void;
+  onReadmeChange: (value: string) => void;
+  onRemoveExtraFile: (path: string) => void;
   onFileChange: ChangeEventHandler<HTMLInputElement>;
+  onFolderChange: ChangeEventHandler<HTMLInputElement>;
   onContinue: () => void;
   onBackToDashboard: () => void;
   onCreateProject: () => void;
@@ -32,6 +37,8 @@ export default function EnrollmentView({
   device,
   filename,
   code,
+  readme,
+  extraFiles,
   mutationBusy,
   onStepChange,
   onNameChange,
@@ -39,11 +46,19 @@ export default function EnrollmentView({
   onDeviceChange,
   onFilenameChange,
   onCodeChange,
+  onReadmeChange,
+  onRemoveExtraFile,
   onFileChange,
+  onFolderChange,
   onContinue,
   onBackToDashboard,
   onCreateProject,
 }: EnrollmentViewProps) {
+  const folderInputProps = {
+    webkitdirectory: "",
+    directory: "",
+  } as Record<string, string>;
+
   return (
     <div className="max-w-2xl mx-auto bg-[#111623] border border-slate-800 rounded-2xl p-6 space-y-6">
       <div className="flex items-center justify-between">
@@ -62,14 +77,14 @@ export default function EnrollmentView({
       </div>
 
       <div className="grid grid-cols-3 gap-2" aria-label="Enrollment progress">
-        {["1. Project Details", "2. Source Code Upload", "3. Review & Push"].map(
+        {["1. Project Details", "2. Source Code & Folder", "3. Review & Push"].map(
           (label, index) => (
             <div
               key={label}
               aria-current={step === index + 1 ? "step" : undefined}
               className={`py-2 px-3 rounded-lg text-center text-xs font-medium border ${
                 step === index + 1
-                  ? "bg-indigo-600/20 border-indigo-500 text-indigo-300"
+                  ? "bg-indigo-600/20 border-indigo-500 text-[var(--accent-text)]"
                   : "bg-[#0b0f19] border-slate-800 text-slate-500"
               }`}
             >
@@ -125,7 +140,7 @@ export default function EnrollmentView({
               <option value="ESP32">ESP32 Microcontroller</option>
               <option value="ARDUINO">Arduino Uno / Mega</option>
               <option value="RASPBERRY-PI">Raspberry Pi</option>
-              <option value="DOCKER-WEB">Web App (Docker Container)</option>
+              <option value="DOCKER-WEB">Web App (Docker Container / HTML &amp; CSS)</option>
             </select>
           </div>
           <div className="flex justify-end">
@@ -144,21 +159,61 @@ export default function EnrollmentView({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#0b0f19] p-3.5 rounded-xl border border-slate-800">
             <div>
-              <div className="text-xs font-semibold text-white">Upload Local Source File</div>
+              <div className="text-xs font-semibold text-white">Upload File or Project Folder</div>
               <div className="text-[11px] text-slate-400">
-                Supports .ino, .py, .cpp, .js, Dockerfile
+                Supports single files (.ino, .py, Dockerfile) or full HTML/CSS/JS folders
               </div>
             </div>
-            <label className="cursor-pointer px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-white flex items-center gap-1.5 self-start">
-              <UiIcon icon={Upload} size="sm" /> Choose File
-              <input
-                type="file"
-                accept=".ino,.py,.cpp,.c,.h,.txt,.js,.ts,.json,.md"
-                onChange={onFileChange}
-                className="hidden"
-              />
-            </label>
+            <div className="flex flex-wrap gap-2 self-start">
+              <label className="cursor-pointer px-3 py-2 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 transition">
+                <UiIcon icon={Upload} size="sm" /> Choose File
+                <input
+                  type="file"
+                  accept=".ino,.py,.cpp,.c,.h,.txt,.js,.ts,.json,.md,.html,.css,.svg"
+                  onChange={onFileChange}
+                  className="hidden"
+                />
+              </label>
+              <label className="cursor-pointer px-3 py-2 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/30 text-xs font-medium text-[var(--accent-text)] inline-flex items-center gap-1.5 transition">
+                <UiIcon icon={FolderUp} size="sm" /> Upload Folder
+                <input
+                  type="file"
+                  multiple
+                  {...folderInputProps}
+                  onChange={onFolderChange}
+                  className="hidden"
+                />
+              </label>
+            </div>
           </div>
+
+          {extraFiles.length > 0 && (
+            <div className="rounded-xl bg-[#0b0f19] border border-slate-800 p-3 space-y-2">
+              <div className="text-[11px] font-semibold text-slate-300 flex items-center justify-between">
+                <span>Attached Folder Files ({extraFiles.length})</span>
+                <span className="text-slate-400">Synced to Gitea &amp; Docker build</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {extraFiles.map((file) => (
+                  <span
+                    key={file.path}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface-control)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)]"
+                  >
+                    <UiIcon icon={FileText} size="xs" />
+                    {file.path}
+                    <button
+                      type="button"
+                      onClick={() => onRemoveExtraFile(file.path)}
+                      aria-label={`Remove ${file.path}`}
+                      className="text-slate-400 hover:text-rose-400 ml-0.5"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <label htmlFor="enroll-filename" className="block text-xs text-slate-300 mb-1">
@@ -175,14 +230,28 @@ export default function EnrollmentView({
 
           <div>
             <label htmlFor="enroll-code" className="block text-xs text-slate-300 mb-1">
-              Source Code Editor
+              Entry Source Code Editor
             </label>
             <textarea
               id="enroll-code"
-              rows={10}
+              rows={9}
               value={code}
               onChange={(event) => onCodeChange(event.target.value)}
               className="w-full p-3.5 rounded-lg bg-[#070a12] border border-slate-800 text-xs font-mono text-emerald-300 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="enroll-readme" className="block text-xs text-slate-300 mb-1">
+              README.md (Optional — Wiring Diagram, Pinout, Materials List)
+            </label>
+            <textarea
+              id="enroll-readme"
+              rows={4}
+              value={readme}
+              onChange={(event) => onReadmeChange(event.target.value)}
+              placeholder="# Project Title&#10;- ESP32 GPIO 34 -> Soil Moisture Sensor&#10;- GPIO 26 -> Relay Module"
+              className="w-full p-3 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
             />
           </div>
 
@@ -190,7 +259,7 @@ export default function EnrollmentView({
             <button
               type="button"
               onClick={() => onStepChange(1)}
-              className="px-4 py-2 rounded-lg bg-slate-800 text-xs text-slate-300"
+              className="px-4 py-2 rounded-lg bg-[var(--surface-control)] text-xs text-[var(--text-secondary)]"
             >
               ← Back
             </button>
@@ -221,6 +290,14 @@ export default function EnrollmentView({
               <span className="text-emerald-400 font-mono">{filename}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-slate-400">Additional Folder Files:</span>
+              <span className="text-white">{extraFiles.length} file(s)</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">README.md Included:</span>
+              <span className="text-white">{readme.trim() ? "Yes" : "No"}</span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-slate-400">Author:</span>
               <span className="text-white">
                 {user.name} ({user.studentId})
@@ -232,7 +309,7 @@ export default function EnrollmentView({
             <button
               type="button"
               onClick={() => onStepChange(2)}
-              className="px-4 py-2 rounded-lg bg-slate-800 text-xs text-slate-300"
+              className="px-4 py-2 rounded-lg bg-[var(--surface-control)] text-xs text-[var(--text-secondary)]"
             >
               ← Back
             </button>

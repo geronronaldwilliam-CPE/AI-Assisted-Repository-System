@@ -300,3 +300,110 @@ def delete_gitea_repo(repo_name: str) -> bool:
     slug = slugify_repo_name(repo_name)
     result = gitea_request("DELETE", f"/repos/{GITEA_OWNER}/{slug}")
     return result is not None
+
+
+def sync_additional_files_to_gitea(
+    repo_name: str,
+    files: list[dict],
+    commit_msg: str,
+    owner_name: str,
+    owner_email: str,
+) -> None:
+    """Push README.md and extra folder files to an existing Gitea repository."""
+    if not GITEA_TOKEN or not files:
+        return
+    for item in files:
+        file_path = str(item.get("path", "")).strip()
+        content = str(item.get("content", ""))
+        if not file_path:
+            continue
+        endpoint = _file_endpoint(repo_name, file_path)
+        existing = gitea_request("GET", endpoint, allow_not_found=True)
+        payload = {
+            "content": base64.b64encode(content.encode("utf-8")).decode("utf-8"),
+            "message": f"{commit_msg} ({file_path})",
+            "branch": "main",
+            "author": {"name": owner_name, "email": owner_email},
+            "committer": {"name": owner_name, "email": owner_email},
+        }
+        if existing and isinstance(existing, dict) and existing.get("sha"):
+            payload["sha"] = existing["sha"]
+            gitea_request("PUT", endpoint, payload)
+        else:
+            gitea_request("POST", endpoint, payload)
+
+
+def list_repo_tree(repo_name: str, ref: str = "main") -> list[dict]:
+    """List repository files from Gitea git trees API."""
+    if not GITEA_TOKEN:
+        return []
+    slug = slugify_repo_name(repo_name)
+    data = gitea_request(
+        "GET",
+        f"/repos/{GITEA_OWNER}/{slug}/git/trees/{urllib.parse.quote(ref, safe='')}?recursive=1",
+        allow_not_found=True,
+    )
+    if not isinstance(data, dict):
+        return []
+    tree = data.get("tree", [])
+    if not isinstance(tree, list):
+        return []
+    return [
+        {
+            "path": entry.get("path", ""),
+            "type": entry.get("type", "blob"),
+            "size": entry.get("size", 0),
+        }
+        for entry in tree
+        if entry.get("type") == "blob" and entry.get("path")
+    ]
+
+
+def get_repo_file_content(
+    repo_name: str,
+    file_path: str,
+    ref: str = "main",
+) -> Optional[str]:
+    """Fetch and decode a single file's text content from Gitea."""
+    if not GITEA_TOKEN:
+        return None
+    endpoint = f"{_file_endpoint(repo_name, file_path)}?ref={urllib.parse.quote(ref, safe='')}"
+    data = gitea_request("GET", endpoint, allow_not_found=True)
+    if not isinstance(data, dict):
+        return None
+    content = data.get("content")
+    if not isinstance(content, str):
+        return None
+    if data.get("encoding") == "base64":
+        try:
+            return base64.b64decode(content).decode("utf-8", errors="replace")
+        except Exception:
+            return None
+    return content
+
+
+def get_repo_commit_diff(repo_name: str, sha: str) -> Optional[str]:
+    """Fetch unified git diff for a specific commit SHA from Gitea."""
+    if not GITEA_TOKEN or not sha:
+        return None
+    slug = slugify_repo_name(repo_name)
+    clean_sha = urllib.parse.quote(sha.strip(), safe="")
+    url = f"{GITEA_URL}/api/v1/repos/{GITEA_OWNER}/{slug}/git/commits/{clean_sha}.diff"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"token {GITEA_TOKEN}",
+            "Accept": "text/plain",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+    except Exception as exc:
+        logger.warning(
+            "gitea_commit_diff_failed repository=%s error_type=%s",
+            slug,
+            type(exc).__name__,
+        )
+        return None

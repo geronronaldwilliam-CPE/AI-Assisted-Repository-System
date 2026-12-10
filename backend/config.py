@@ -27,3 +27,12 @@ ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
+
+AI_PROVIDER = os.getenv("AI_PROVIDER", "gemini").strip().lower()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+LOCAL_LLM_URL = os.getenv(
+    "LOCAL_LLM_URL", "http://localhost:11434/v1/chat/completions"
+).strip()
+LOCAL_MAIN_MODEL = os.getenv("LOCAL_MAIN_MODEL", "gemma3").strip()
+LOCAL_SUB_MODEL = os.getenv("LOCAL_SUB_MODEL", "qwen2.5-coder").strip()

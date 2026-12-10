@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   api,
   ApiError,
+  getSerialWsUrl,
   type ActivityItem,
   type Project,
+  type RepoFileItem,
   type SerialPortInfo,
   type User,
 } from "./api";
@@ -79,15 +81,31 @@ export default function CPEHubV2() {
 
   // Navigation & Active Repository
 
+  // Hardware Compiler & Docker Deploy Console State
+  const [deployLogs, setDeployLogs] = useState<string[]>([]);
+  const [availablePorts, setAvailablePorts] = useState<SerialPortInfo[]>([]);
+  const [selectedPort, setSelectedPort] = useState<string>("");
+  const [loadingPorts, setLoadingPorts] = useState<boolean>(false);
+  const [hardwareBusy, setHardwareBusy] = useState<"compile" | "upload" | null>(null);
+  const [serialConnected, setSerialConnected] = useState<boolean>(false);
+  const [serialBaud, setSerialBaud] = useState<number>(115200);
+  const serialWsRef = useRef<WebSocket | null>(null);
+  const [dockerBusy, setDockerBusy] = useState<"build" | "run" | "stop" | null>(null);
+  const [dockerPort, setDockerPort] = useState<number>(8080);
+  const [dockerLiveUrl, setDockerLiveUrl] = useState<string | null>(null);
+  const [dockerEngineReady, setDockerEngineReady] = useState<boolean | null>(null);
+  const [deployStatus, setDeployStatus] = useState<"idle" | "success" | "error">("idle");
+
   // Collapsible Left AI Assistant Sidebar (AlignIQ-style)
   const [aiSidebarOpen, setAiSidebarOpen] = useState(false);
   const {
     input: aiInput,
     setInput: setAiInput,
     isTyping: aiTyping,
+    activeModel: aiActiveModel,
     messages: chatHistory,
     sendMessage: handleSendAiMessage,
-  } = useAiAssistant(activeRepo, projects);
+  } = useAiAssistant(activeRepo, deployLogs);
 
   // 3-Step Enroll Wizard State
   const [enrollStep, setEnrollStep] = useState(1);
@@ -98,6 +116,8 @@ export default function CPEHubV2() {
   const [projCode, setProjCode] = useState(
     "// Write or upload your source code here...\nvoid setup() {\n  Serial.begin(115200);\n}\n\nvoid loop() {\n  delay(1000);\n}"
   );
+  const [projReadme, setProjReadme] = useState("");
+  const [projExtraFiles, setProjExtraFiles] = useState<RepoFileItem[]>([]);
 
   // Edit Project State
   const [editName, setEditName] = useState<string | null>(null);
@@ -105,6 +125,8 @@ export default function CPEHubV2() {
   const [editDevice, setEditDevice] = useState<string | null>(null);
   const [editFile, setEditFile] = useState<string | null>(null);
   const [editCode, setEditCode] = useState<string | null>(null);
+  const [editReadme, setEditReadme] = useState<string | null>(null);
+  const [editExtraFiles, setEditExtraFiles] = useState<RepoFileItem[] | null>(null);
   const [editRepoId, setEditRepoId] = useState<number | null>(null);
   const hasCurrentRepositoryEdits =
     activeRepo !== null && editRepoId === activeRepo.id;
@@ -114,18 +136,6 @@ export default function CPEHubV2() {
   // Admin Review State
   const [reviewStatus, setReviewStatus] = useState<string | null>(null);
   const [reviewRemarks, setReviewRemarks] = useState<string | null>(null);
-
-  // Hardware Compiler & Docker Deploy Console State
-  const [deployLogs, setDeployLogs] = useState<string[]>([]);
-  const [availablePorts, setAvailablePorts] = useState<SerialPortInfo[]>([]);
-  const [selectedPort, setSelectedPort] = useState<string>("");
-  const [loadingPorts, setLoadingPorts] = useState<boolean>(false);
-  const [hardwareBusy, setHardwareBusy] = useState<"compile" | "upload" | null>(null);
-  const [dockerBusy, setDockerBusy] = useState<"build" | "run" | "stop" | null>(null);
-  const [dockerPort, setDockerPort] = useState<number>(8080);
-  const [dockerLiveUrl, setDockerLiveUrl] = useState<string | null>(null);
-  const [dockerEngineReady, setDockerEngineReady] = useState<boolean | null>(null);
-  const [deployStatus, setDeployStatus] = useState<"idle" | "success" | "error">("idle");
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -142,6 +152,30 @@ export default function CPEHubV2() {
       await refreshAllData(data.user.email);
       setUser(data.user);
       showToast(`Signed in as ${data.user.name} (${data.user.role})`);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setAuthError(error.detail);
+      } else {
+        setAuthError("Cannot connect to the CPE-Hub backend.");
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRegister = async (body: {
+    name: string;
+    email: string;
+    studentId: string;
+    password: string;
+  }) => {
+    setAuthError("");
+    setAuthBusy(true);
+    try {
+      const data = await api.register(body);
+      await refreshAllData(data.user.email);
+      setUser(data.user);
+      showToast(`Welcome, ${data.user.name}! Student account created.`);
     } catch (error) {
       if (error instanceof ApiError) {
         setAuthError(error.detail);
@@ -221,6 +255,7 @@ export default function CPEHubV2() {
   }, [pathname, isRepositoryPath, user, router]);
 
   const navigateToView = (nextView: "dashboard" | "enroll") => {
+    closeSerialMonitor(true);
     router.push(nextView === "dashboard" ? "/" : "/enroll");
   };
 
@@ -280,8 +315,95 @@ export default function CPEHubV2() {
     }
   };
 
+  const closeSerialMonitor = (quiet = false) => {
+    const ws = serialWsRef.current;
+    if (ws) {
+      serialWsRef.current = null;
+      ws.close();
+      setSerialConnected(false);
+      if (!quiet) {
+        setDeployLogs((prev) => [...prev, "[SERIAL] Monitor stopped."]);
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (serialWsRef.current) {
+        serialWsRef.current.close();
+        serialWsRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleToggleSerialMonitor = () => {
+    if (serialConnected) {
+      closeSerialMonitor(false);
+      return;
+    }
+    const targetPort = selectedPort || availablePorts[0]?.port || "";
+    const wsUrl = getSerialWsUrl(targetPort, serialBaud);
+    try {
+      const ws = new WebSocket(wsUrl);
+      serialWsRef.current = ws;
+      ws.onopen = () => {
+        setSerialConnected(true);
+      };
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(String(event.data));
+          if (payload.type === "data" && payload.text) {
+            const chunks = String(payload.text)
+              .replace(/\r/g, "")
+              .split("\n")
+              .filter((line) => line.length > 0);
+            if (chunks.length > 0) {
+              setDeployLogs((prev) => [...prev.slice(-250), ...chunks]);
+            }
+          } else if (payload.message) {
+            setDeployLogs((prev) => [...prev.slice(-250), String(payload.message)]);
+          }
+        } catch {
+          setDeployLogs((prev) => [...prev.slice(-250), String(event.data)]);
+        }
+      };
+      ws.onerror = () => {
+        setDeployLogs((prev) => [
+          ...prev,
+          "[SERIAL ERROR] WebSocket connection failed. Verify backend and COM port.",
+        ]);
+      };
+      ws.onclose = () => {
+        if (serialWsRef.current === ws) {
+          serialWsRef.current = null;
+        }
+        setSerialConnected(false);
+      };
+    } catch {
+      showToast("Unable to open Serial Monitor WebSocket.");
+    }
+  };
+
+  const handleSendSerialInput = (text: string) => {
+    const ws = serialWsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      showToast("Serial Monitor is not connected.");
+      return;
+    }
+    ws.send(JSON.stringify({ type: "write", data: text }));
+    setDeployLogs((prev) => [...prev, `[TX] ${text}`]);
+  };
+
   const handleHardwareAction = async (mode: "compile" | "upload") => {
     if (!activeRepo || hardwareBusy) return;
+
+    if (mode === "upload" && serialConnected) {
+      closeSerialMonitor(true);
+      setDeployLogs((prev) => [
+        ...prev,
+        "[SERIAL] Paused live monitor so flashing can access COM port...",
+      ]);
+    }
 
     setHardwareBusy(mode);
     setDeployStatus("idle");
@@ -301,6 +423,7 @@ export default function CPEHubV2() {
         device: activeRepo.device,
         port: mode === "upload" ? selectedPort || null : null,
         file: activeRepo.file,
+        files: activeRepo.files ?? [],
       });
       const outputLines = String(data.logs || "")
         .split("\n")
@@ -405,6 +528,7 @@ export default function CPEHubV2() {
         repoName: activeRepo.name,
         code: activeRepo.code,
         hostPort: dockerPort,
+        files: activeRepo.files ?? [],
       });
 
       const outputLines = String(data.logs || "")
@@ -445,7 +569,7 @@ export default function CPEHubV2() {
     }
   };
 
-  // ==================== FILE UPLOAD HANDLER ====================
+  // ==================== FILE & FOLDER UPLOAD HANDLERS ====================
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -465,6 +589,98 @@ export default function CPEHubV2() {
     reader.readAsText(file);
   };
 
+  const handleFolderUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    isEdit = false
+  ) => {
+    const rawFiles = Array.from(e.target.files ?? []);
+    if (rawFiles.length === 0) return;
+
+    const ignoredDirs = new Set([".git", "node_modules", ".next", "__pycache__", "dist", "build"]);
+    const binaryExts = new Set([".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".pdf", ".zip", ".exe"]);
+
+    const filtered = rawFiles
+      .filter((file) => {
+        const rel = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+        const parts = rel.split("/");
+        if (parts.some((p) => ignoredDirs.has(p))) return false;
+        const lower = file.name.toLowerCase();
+        const ext = lower.includes(".") ? lower.slice(lower.lastIndexOf(".")) : "";
+        if (binaryExts.has(ext)) return false;
+        return file.size <= 512_000;
+      })
+      .slice(0, 50);
+
+    if (filtered.length === 0) {
+      showToast("No supported text/code files found in that folder.");
+      return;
+    }
+
+    const loaded: RepoFileItem[] = await Promise.all(
+      filtered.map(async (file) => {
+        const rawRel = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+        const slashIdx = rawRel.indexOf("/");
+        const cleanPath = slashIdx >= 0 ? rawRel.slice(slashIdx + 1) : rawRel;
+        return { path: cleanPath || file.name, content: await file.text() };
+      })
+    );
+
+    const readmeEntry = loaded.find((item) => item.path.toLowerCase() === "readme.md");
+    const targetDevice = isEdit
+      ? (hasCurrentRepositoryEdits ? editDevice ?? activeRepo?.device : activeRepo?.device) ?? "ESP32"
+      : projDevice;
+
+    let entryFile = "";
+    let entryCode = "";
+    let extraFiles: RepoFileItem[] = [];
+
+    if (targetDevice === "DOCKER-WEB") {
+      const dockerfileEntry = loaded.find((item) => item.path.toLowerCase() === "dockerfile");
+      if (dockerfileEntry) {
+        entryFile = dockerfileEntry.path;
+        entryCode = dockerfileEntry.content;
+        extraFiles = loaded.filter(
+          (item) =>
+            item.path.toLowerCase() !== "dockerfile" &&
+            item.path.toLowerCase() !== "readme.md"
+        );
+      } else {
+        entryFile = "Dockerfile";
+        entryCode =
+          'FROM python:3.11-slim\n\nWORKDIR /app\n\nCOPY . .\n\nEXPOSE 8080\n\nCMD ["python", "-m", "http.server", "8080"]';
+        extraFiles = loaded.filter((item) => item.path.toLowerCase() !== "readme.md");
+      }
+    } else {
+      const preferred =
+        loaded.find((item) => item.path.toLowerCase().endsWith(".ino")) ||
+        loaded.find((item) => item.path.toLowerCase() === "main.py") ||
+        loaded.find((item) => item.path.toLowerCase() !== "readme.md") ||
+        loaded[0];
+      entryFile = preferred.path;
+      entryCode = preferred.content;
+      extraFiles = loaded.filter(
+        (item) =>
+          item.path.toLowerCase() !== preferred.path.toLowerCase() &&
+          item.path.toLowerCase() !== "readme.md"
+      );
+    }
+
+    if (isEdit) {
+      if (activeRepo) setEditRepoId(activeRepo.id);
+      setEditFile(entryFile);
+      setEditCode(entryCode);
+      setEditExtraFiles(extraFiles);
+      if (readmeEntry) setEditReadme(readmeEntry.content);
+    } else {
+      setProjFile(entryFile);
+      setProjCode(entryCode);
+      setProjExtraFiles(extraFiles);
+      if (readmeEntry) setProjReadme(readmeEntry.content);
+    }
+
+    showToast(`Loaded folder (${loaded.length} file${loaded.length === 1 ? "" : "s"})!`);
+  };
+
   // ==================== CREATE / UPDATE / DELETE / REVIEW ====================
   const handleCreateProject = async () => {
     if (!user) return;
@@ -477,6 +693,8 @@ export default function CPEHubV2() {
         device: projDevice,
         file: projFile.trim() || "main.ino",
         code: projCode,
+        readme: projReadme,
+        files: projExtraFiles,
         ownerEmail: user.email,
         ownerName: user.name,
         ownerId: user.studentId,
@@ -484,6 +702,8 @@ export default function CPEHubV2() {
       await refreshAllData(user.email);
       setProjName("");
       setProjDesc("");
+      setProjReadme("");
+      setProjExtraFiles([]);
       setEnrollStep(1);
       openRepository(created, "code");
       showToast("Repository enrolled & initial commit pushed!");
@@ -508,6 +728,8 @@ export default function CPEHubV2() {
         device: hasCurrentRepositoryEdits ? editDevice ?? activeRepo.device : activeRepo.device,
         file: hasCurrentRepositoryEdits ? editFile ?? activeRepo.file : activeRepo.file,
         code: hasCurrentRepositoryEdits ? editCode ?? activeRepo.code : activeRepo.code,
+        readme: hasCurrentRepositoryEdits ? editReadme ?? activeRepo.readme ?? "" : activeRepo.readme ?? "",
+        files: hasCurrentRepositoryEdits ? editExtraFiles ?? activeRepo.files ?? [] : activeRepo.files ?? [],
         commitMessage: commitMsg.trim() || "Pushed code updates",
       });
       setCommitMsg("");
@@ -595,12 +817,15 @@ export default function CPEHubV2() {
     repo: Project,
     defaultTab: "code" | "commits" | "deploy" | "settings" = "code"
   ) => {
+    closeSerialMonitor(true);
     setEditRepoId(repo.id);
     setEditName(repo.name);
     setEditDesc(repo.desc);
     setEditDevice(repo.device);
     setEditFile(repo.file);
     setEditCode(repo.code);
+    setEditReadme(repo.readme ?? "");
+    setEditExtraFiles(repo.files ?? []);
     setReviewStatus(repo.status);
     setReviewRemarks(repo.profRemarks);
     setDeleteConfirmText("");
@@ -653,6 +878,7 @@ export default function CPEHubV2() {
         onEmailChange={setEmail}
         onPasswordChange={setPassword}
         onSubmit={handleLogin}
+        onRegister={handleRegister}
         onQuickFill={(role) => {
           setEmail(role === "student" ? "2320553@ub.edu.ph" : "prof@ub.edu.ph");
           setPassword("admin");
@@ -722,6 +948,7 @@ export default function CPEHubV2() {
           user={user}
           messages={chatHistory}
           isTyping={aiTyping}
+          activeModel={aiActiveModel}
           input={aiInput}
           onClose={() => setAiSidebarOpen(false)}
           onSendMessage={handleSendAiMessage}
@@ -757,6 +984,8 @@ export default function CPEHubV2() {
                 device={projDevice}
                 filename={projFile}
                 code={projCode}
+                readme={projReadme}
+                extraFiles={projExtraFiles}
                 mutationBusy={mutationBusy}
                 onStepChange={setEnrollStep}
                 onNameChange={setProjName}
@@ -774,7 +1003,14 @@ export default function CPEHubV2() {
                 }}
                 onFilenameChange={setProjFile}
                 onCodeChange={setProjCode}
+                onReadmeChange={setProjReadme}
+                onRemoveExtraFile={(targetPath) =>
+                  setProjExtraFiles((prev) =>
+                    prev.filter((item) => item.path !== targetPath)
+                  )
+                }
                 onFileChange={(event) => handleFileUpload(event, false)}
+                onFolderChange={(event) => handleFolderUpload(event, false)}
                 onContinue={() => {
                   if (!projName.trim() || !projDesc.trim()) {
                     setActionError("Enter a repository name and description before continuing.");
@@ -801,6 +1037,8 @@ export default function CPEHubV2() {
                 editFile={editFile}
                 editDesc={editDesc}
                 editCode={editCode}
+                editReadme={editReadme}
+                editExtraFiles={editExtraFiles}
                 commitMsg={commitMsg}
                 deleteConfirmText={deleteConfirmText}
                 mutationBusy={mutationBusy}
@@ -808,6 +1046,8 @@ export default function CPEHubV2() {
                 availablePorts={availablePorts}
                 loadingPorts={loadingPorts}
                 hardwareBusy={hardwareBusy}
+                serialConnected={serialConnected}
+                serialBaud={serialBaud}
                 dockerBusy={dockerBusy}
                 dockerPort={dockerPort}
                 dockerLiveUrl={dockerLiveUrl}
@@ -819,6 +1059,9 @@ export default function CPEHubV2() {
                 onTabSelect={selectRepositoryTab}
                 onFetchHardwarePorts={fetchHardwarePorts}
                 onHardwareAction={handleHardwareAction}
+                onToggleSerialMonitor={handleToggleSerialMonitor}
+                onSerialBaudChange={setSerialBaud}
+                onSendSerialInput={handleSendSerialInput}
                 onFetchDockerStatus={fetchDockerStatus}
                 onDockerPortChange={setDockerPort}
                 onDockerAction={handleDockerAction}
@@ -836,6 +1079,7 @@ export default function CPEHubV2() {
                   setReviewRemarks(value);
                 }}
                 onEditFileUpload={(event) => handleFileUpload(event, true)}
+                onEditFolderUpload={(event) => handleFolderUpload(event, true)}
                 onEditNameChange={(id, value) => {
                   setEditRepoId(id);
                   setEditName(value);
@@ -851,6 +1095,18 @@ export default function CPEHubV2() {
                 onEditCodeChange={(id, value) => {
                   setEditRepoId(id);
                   setEditCode(value);
+                }}
+                onEditReadmeChange={(id, value) => {
+                  setEditRepoId(id);
+                  setEditReadme(value);
+                }}
+                onRemoveEditExtraFile={(id, targetPath) => {
+                  setEditRepoId(id);
+                  setEditExtraFiles((prev) =>
+                    (prev ?? activeRepo.files ?? []).filter(
+                      (item) => item.path !== targetPath
+                    )
+                  );
                 }}
                 onCommitMessageChange={setCommitMsg}
                 onUpdateProject={handleUpdateProject}
