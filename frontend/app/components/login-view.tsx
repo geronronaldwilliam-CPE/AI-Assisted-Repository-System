@@ -30,7 +30,7 @@ export default function LoginView({
           <div className="w-12 h-12 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white text-lg mb-3">
             UB
           </div>
-          <h1 className="text-xl font-bold text-white">CPE-Hub V2</h1>
+          <h1 className="text-xl font-bold text-white">Repository System V2</h1>
           <p className="text-xs text-slate-400 mt-1">
             University of Batangas Lipa Campus • Engineering Repository
           </p>

@@ -17,7 +17,7 @@ logger = logging.getLogger("cpehub.api")
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="CPE-Hub V2 PostgreSQL + Gitea + Hardware API")
+    app = FastAPI(title="Repository System V2 PostgreSQL + Gitea + Hardware API")
 
     app.add_middleware(
         CORSMiddleware,

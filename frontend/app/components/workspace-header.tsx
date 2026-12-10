@@ -62,7 +62,7 @@ export default function WorkspaceHeader({
         </div>
         <div>
           <div className="text-sm font-bold text-white flex items-center gap-2">
-            CPE-Hub V2
+            Repository System V2
             <span
               className={`hidden md:inline-flex text-[10px] px-2 py-0.5 rounded-full font-semibold ${
                 user.role === "Admin"
