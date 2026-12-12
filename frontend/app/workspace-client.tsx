@@ -960,10 +960,10 @@ export default function CPEHubV2() {
   });
 
   return (
-    <div className="min-h-screen bg-[var(--canvas)] text-slate-100 flex flex-col">
+    <div className="h-dvh overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)] flex flex-col">
       {/* Toast Notification */}
       {toast && (
-        <div role="status" aria-live="polite" className="fixed bottom-5 right-5 z-50 bg-indigo-600 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2">
+        <div role="status" aria-live="polite" className="fixed bottom-5 right-5 z-50 bg-[var(--accent)] text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2">
           <UiIcon icon={CheckCircle2} size="md" /> {toast}
         </div>
       )}
@@ -1002,7 +1002,7 @@ export default function CPEHubV2() {
       />
 
       {/* ==================== SPLIT WORKSPACE (LEFT AI SIDEBAR + MAIN CONTENT) ==================== */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* LEFT COLLAPSIBLE AI SIDEBAR (AlignIQ-style) */}
         <AiAssistantSidebar
           open={aiSidebarOpen}
@@ -1018,7 +1018,7 @@ export default function CPEHubV2() {
         />
 
         {/* RIGHT / MAIN CONTENT WORKSPACE */}
-        <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="min-w-0 min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="max-w-6xl mx-auto">
             {view === "dashboard" && (
               <DashboardView
@@ -1029,7 +1029,6 @@ export default function CPEHubV2() {
                 searchQuery={searchQuery}
                 filterPlatform={filterPlatform}
                 activity={activity}
-                theme={theme}
                 onSearchChange={setSearchQuery}
                 onFilterPlatformChange={setFilterPlatform}
                 onEnroll={() => navigateToView("enroll")}

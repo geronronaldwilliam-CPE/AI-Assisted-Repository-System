@@ -47,10 +47,10 @@ export default function LoginView({
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] flex items-center justify-center p-4">
       <div className="cpe-card w-full max-w-md p-8">
         <div className="flex flex-col items-center text-center mb-5">
-          <div className="w-12 h-12 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white text-lg mb-3">
+          <div className="w-12 h-12 rounded-lg bg-[var(--surface-control)] border border-[var(--border-strong)] flex items-center justify-center font-bold text-[var(--text-primary)] text-lg mb-3">
             UB
           </div>
           <h1 className="text-xl font-bold text-white">Repository System V2</h1>
@@ -65,7 +65,7 @@ export default function LoginView({
             onClick={() => setMode("login")}
             className={`py-2 rounded-lg text-xs font-semibold transition ${
               mode === "login"
-                ? "bg-indigo-600 text-white"
+                ? "bg-[var(--accent)] text-white"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -76,7 +76,7 @@ export default function LoginView({
             onClick={() => setMode("register")}
             className={`py-2 rounded-lg text-xs font-semibold transition ${
               mode === "register"
-                ? "bg-indigo-600 text-white"
+                ? "bg-[var(--accent)] text-white"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -133,7 +133,7 @@ export default function LoginView({
             </form>
 
             {showDemoQuickFill && (
-              <div className="mt-6 pt-5 border-t border-slate-800/80">
+              <div className="mt-6 pt-5 border-t border-[var(--border-subtle)]">
                 <p className="text-[11px] text-slate-400 text-center mb-2.5">
                   Quick Fill Demo Accounts:
                 </p>
@@ -141,14 +141,14 @@ export default function LoginView({
                   <button
                     type="button"
                     onClick={() => onQuickFill("student")}
-                    className="py-2 px-3 rounded-lg bg-slate-800/70 hover:bg-slate-800 text-xs text-slate-200 border border-slate-700"
+                    className="py-2 px-3 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] text-xs text-[var(--text-secondary)] border border-[var(--border-subtle)]"
                   >
                     Student Account
                   </button>
                   <button
                     type="button"
                     onClick={() => onQuickFill("admin")}
-                    className="py-2 px-3 rounded-lg bg-indigo-950/60 hover:bg-indigo-900/60 text-xs text-indigo-300 border border-indigo-800/60"
+                    className="py-2 px-3 rounded-lg bg-[var(--accent-subtle)] hover:bg-[var(--accent-subtle)] text-xs text-[var(--accent-text)] border border-[var(--accent)]"
                   >
                     Admin / Prof Account
                   </button>

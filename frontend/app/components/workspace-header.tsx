@@ -5,7 +5,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Sparkles,
+  Bot,
   Sun,
 } from "lucide-react";
 import type { User } from "../api";
@@ -37,7 +37,7 @@ export default function WorkspaceHeader({
   onLogout,
 }: WorkspaceHeaderProps) {
   return (
-    <header className="border-b border-slate-800 bg-[var(--surface-1)] px-2 sm:px-6 min-h-16 flex items-center justify-between gap-1 sm:gap-2 sticky top-0 z-30">
+    <header className="border-b border-[var(--border-subtle)] bg-[var(--surface-1)] px-2 sm:px-6 min-h-16 flex items-center justify-between gap-1 sm:gap-2 sticky top-0 z-30">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button
           type="button"
@@ -46,10 +46,10 @@ export default function WorkspaceHeader({
           aria-controls="cpehub-ai-assistant"
           aria-label="Toggle CPE-Hub AI Assistant"
           title="Toggle CPE-Hub AI Assistant"
-          className={`px-2 sm:px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border transition ${
+          className={`px-2 sm:px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border transition ${
             assistantOpen
-              ? "bg-indigo-600 border-indigo-500 text-white shadow-[0_0_15px_rgba(79,70,229,0.4)]"
-              : "bg-[var(--surface-2)] border-[var(--border-strong)] text-[var(--accent-text)] hover:border-indigo-500"
+              ? "bg-[var(--accent)] border-[var(--accent)] text-white"
+              : "bg-[var(--surface-2)] border-[var(--border-strong)] text-[var(--accent-text)] hover:border-[var(--accent)]"
           }`}
         >
           {assistantOpen ? (
@@ -57,29 +57,29 @@ export default function WorkspaceHeader({
           ) : (
             <UiIcon icon={PanelLeftOpen} size="md" />
           )}
-          <UiIcon icon={Sparkles} size="sm" />
+          <UiIcon icon={Bot} size="sm" />
           <span className="hidden lg:inline">AI Assistant</span>
         </button>
 
-        <div className="h-6 w-[1px] bg-slate-800 mx-1 hidden sm:block" />
+        <div className="h-6 w-px bg-[var(--border-subtle)] mx-1 hidden sm:block" />
 
-        <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white text-sm">
+        <div className="w-9 h-9 rounded-lg bg-[var(--surface-control)] border border-[var(--border-subtle)] flex items-center justify-center font-bold text-[var(--text-primary)] text-sm">
           UB
         </div>
         <div>
-          <div className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
             Repository System V2
             <span
               className={`hidden md:inline-flex text-[10px] px-2 py-0.5 rounded-full font-semibold ${
                 user.role === "Admin"
                   ? "bg-amber-500/15 text-amber-500 border border-amber-500/30"
-                  : "bg-indigo-500/15 text-[var(--accent-text)] border border-indigo-500/30"
+                  : "bg-[var(--surface-control)] text-[var(--text-secondary)] border border-[var(--border-subtle)]"
               }`}
             >
               {user.role === "Admin" ? "INSTRUCTOR / ADMIN" : "STUDENT WORKSPACE"}
             </span>
           </div>
-          <div className="text-[11px] text-slate-400 hidden sm:block">
+          <div className="text-[11px] text-[var(--text-muted)] hidden sm:block">
             UB Lipa Campus Repository System
           </div>
         </div>
@@ -142,7 +142,7 @@ export default function WorkspaceHeader({
           type="button"
           onClick={onLogout}
           aria-label="Logout"
-          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[var(--surface-control)] hover:bg-rose-500/20 border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] hover:text-[var(--danger-text)] transition"
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--danger-subtle)] border border-[var(--border-subtle)] hover:border-[var(--danger-border)] text-xs font-medium text-[var(--text-primary)] hover:text-[var(--danger-text)] transition"
         >
           <UiIcon icon={LogOut} size="sm" />
           <span className="hidden sm:inline">Logout</span>

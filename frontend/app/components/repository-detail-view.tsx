@@ -376,12 +376,12 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
         ← Back to Repositories
       </button>
 
-      <div className="bg-[#111623] border border-slate-800 rounded-2xl p-6">
+      <div className="bg-[var(--surface-2)] border border-[var(--border-subtle)] rounded-lg p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-xl font-bold text-[var(--text-primary)]">{activeRepo.name}</h2>
-              <span className="px-2.5 py-0.5 rounded bg-indigo-500/15 text-[var(--accent-text)] text-xs font-mono">
+              <span className="px-2.5 py-0.5 rounded bg-[var(--accent-subtle)] text-[var(--accent-text)] text-xs font-mono">
                 {activeRepo.device}
               </span>
               <StatusBadge status={activeRepo.status} />
@@ -402,10 +402,10 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
         </div>
 
         {activeRepo.profRemarks && (
-          <div className="mt-4 p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/30 flex items-start gap-2.5">
-            <UiIcon icon={ShieldCheck} size="md" className="text-indigo-400 mt-0.5" />
+          <div className="mt-4 p-3.5 rounded-lg bg-[var(--accent-subtle)] border border-[var(--accent)] flex items-start gap-2.5">
+            <UiIcon icon={ShieldCheck} size="md" className="text-[var(--accent-text)] mt-0.5" />
             <div>
-              <div className="text-[11px] font-semibold text-indigo-300">
+              <div className="text-[11px] font-semibold text-[var(--accent-text)]">
                 Instructor Evaluation Remarks
               </div>
               <div className="text-xs text-slate-200 mt-0.5">{activeRepo.profRemarks}</div>
@@ -414,7 +414,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
         )}
 
         <div
-          className="flex flex-wrap gap-2 mt-6 pt-4 border-t border-slate-800"
+          className="flex flex-wrap gap-2 mt-6 pt-4 border-t border-[var(--border-subtle)]"
           role="tablist"
           aria-label="Repository sections"
           onKeyDown={handleRepoTabKeyDown}
@@ -510,7 +510,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
           className="grid grid-cols-1 lg:grid-cols-4 gap-4"
         >
           {/* In-App Gitea File Tree */}
-          <div className="bg-[#111623] border border-slate-800 rounded-2xl p-4 space-y-2 lg:col-span-1">
+          <div className="bg-[var(--surface-2)] border border-[var(--border-subtle)] rounded-lg p-4 space-y-2 lg:col-span-1">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
               Repository Files
             </div>
@@ -524,7 +524,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     onClick={() => handleSelectRepoFile(item.path)}
                     className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-mono flex items-center gap-2 transition ${
                       isActive
-                        ? "bg-indigo-600 text-white"
+                        ? "bg-[var(--accent)] text-white"
                         : "text-[var(--text-secondary)] hover:bg-[var(--surface-control)]"
                     }`}
                   >
@@ -540,23 +540,23 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
           </div>
 
           {/* Code / README Viewer */}
-          <div className="bg-[#111623] border border-slate-800 rounded-2xl overflow-hidden lg:col-span-3">
-            <div className="px-4 py-3 bg-[#0d121f] border-b border-slate-800 flex items-center justify-between">
+          <div className="bg-[var(--surface-2)] border border-[var(--border-subtle)] rounded-lg overflow-hidden lg:col-span-3">
+            <div className="px-4 py-3 bg-[var(--surface-1)] border-b border-[var(--border-subtle)] flex items-center justify-between">
               <span className="text-xs font-mono text-white flex items-center gap-2">
-                <UiIcon icon={FileCode} size="md" className="text-indigo-400" />{" "}
+                <UiIcon icon={FileCode} size="md" className="text-[var(--accent-text)]" />{" "}
                 {selectedFilePath}
               </span>
               {user.role === "Student" && (
                 <button
                   onClick={() => selectRepositoryTab("settings")}
-                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs text-white flex items-center gap-1"
+                  className="px-3 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-xs text-white flex items-center gap-1"
                 >
                   <UiIcon icon={Edit3} size="xs" /> Edit / Push Update
                 </button>
               )}
             </div>
             {isSelectedImage && !loadingFile ? (
-              <div className="p-5 bg-[#070a12] min-h-[240px] flex items-start justify-center">
+              <div className="p-5 bg-[var(--surface-3)] min-h-[240px] flex items-start justify-center">
                 <img
                   src={`data:${selectedImageMime ?? "image/png"};base64,${selectedFileContent}`}
                   alt={selectedFilePath}
@@ -564,7 +564,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                 />
               </div>
             ) : (
-              <pre className="p-5 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed bg-[#070a12] min-h-[240px]">
+              <pre className="p-5 text-xs font-mono text-[var(--text-secondary)] overflow-x-auto leading-relaxed bg-[var(--surface-3)] min-h-[240px]">
                 {loadingFile ? "Loading file from Gitea..." : selectedFileContent}
               </pre>
             )}
@@ -578,7 +578,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
           role="tabpanel"
           aria-labelledby="repo-tab-commits"
           tabIndex={0}
-          className="bg-[#111623] border border-slate-800 rounded-2xl p-6 space-y-3"
+          className="bg-[var(--surface-2)] border border-[var(--border-subtle)] rounded-lg p-6 space-y-3"
         >
           <h3 className="text-sm font-bold text-white">Revision &amp; Push History</h3>
           {activeRepo.commits.length === 0 ? (
@@ -592,11 +592,11 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
               return (
                 <div
                   key={i}
-                  className="rounded-xl bg-[#0b0f19] border border-slate-800 overflow-hidden"
+                  className="rounded-lg bg-[var(--surface-3)] border border-[var(--border-subtle)] overflow-hidden"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 p-3.5">
                     <div className="flex items-center gap-3">
-                      <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-[var(--accent-text)] font-mono text-xs">
+                      <span className="px-2 py-0.5 rounded bg-[var(--accent-subtle)] text-[var(--accent-text)] font-mono text-xs">
                         {c.version}
                       </span>
                       <span className="text-xs text-white">{c.message}</span>
@@ -615,7 +615,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     </div>
                   </div>
                   {isExpanded && (
-                    <div className="border-t border-slate-800 bg-[#070a12] p-4 font-mono text-[11px] overflow-x-auto max-h-72 overflow-y-auto">
+                    <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-3)] p-4 font-mono text-[11px] overflow-x-auto max-h-72 overflow-y-auto">
                       {loadingDiff ? (
                         <div className="text-slate-400">Loading git diff from Gitea...</div>
                       ) : (
@@ -651,7 +651,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
           role="tabpanel"
           aria-labelledby="repo-tab-deploy"
           tabIndex={0}
-          className="bg-[#111623] border border-slate-800 rounded-2xl p-6 space-y-4"
+          className="bg-[var(--surface-2)] border border-[var(--border-subtle)] rounded-lg p-6 space-y-4"
         >
           {/* Gitea Remote & Clone Box */}
           <div className="p-4 rounded-xl bg-[var(--surface-3)] border border-[var(--border-subtle)] space-y-2">
@@ -670,12 +670,12 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   navigator.clipboard.writeText(cmd);
                   showToast("Copied git clone command to clipboard!");
                 }}
-                className="px-2.5 py-1 rounded-lg bg-[var(--surface-control)] hover:bg-indigo-600 text-[11px] font-medium text-[var(--text-primary)] hover:text-white flex items-center gap-1.5 transition"
+                className="px-2.5 py-1 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--accent)] text-[11px] font-medium text-[var(--text-primary)] hover:text-white flex items-center gap-1.5 transition"
               >
                 <UiIcon icon={Copy} size="xs" /> Copy git clone
               </button>
             </div>
-            <code className="block p-2.5 rounded-lg bg-[#070a12] border border-[var(--border-subtle)] text-xs font-mono text-emerald-300 overflow-x-auto">
+            <code className="block p-2.5 rounded-lg bg-[var(--surface-3)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
               git clone{" "}
               {activeRepo.cloneUrl ||
                 `http://localhost:3001/cpehub_admin/${activeRepo.name.toLowerCase()}.git`}
@@ -689,7 +689,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                 {activeRepo.device === "DOCKER-WEB" ? (
                   <UiIcon icon={Box} size="md" className="text-sky-500" />
                 ) : (
-                  <UiIcon icon={Cpu} size="md" className="text-indigo-500" />
+                  <UiIcon icon={Cpu} size="md" className="text-[var(--accent-text)]" />
                 )}{" "}
                 Deployment Target: {activeRepo.device}
               </h3>
@@ -715,7 +715,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   onChange={(e) => onDockerPortChange(Number(e.target.value))}
                   disabled={dockerBusy !== null}
                   aria-label="Select Host Port"
-                  className="px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-indigo-500"
+                  className="px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                 >
                   {[8080, 8081, 8082, 8083, 8084, 8085].map((port) => (
                     <option key={port} value={port}>
@@ -749,7 +749,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   type="button"
                   onClick={() => onDockerAction("run")}
                   disabled={dockerBusy !== null}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white transition"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-xs font-semibold text-white transition"
                 >
                   <UiIcon icon={Play} size="sm" />
                   {dockerBusy === "run" ? "Deploying..." : `Build & Run (${dockerPort})`}
@@ -759,7 +759,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   type="button"
                   onClick={() => onDockerAction("stop")}
                   disabled={dockerBusy !== null}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 disabled:opacity-50 border border-rose-500/40 text-xs font-semibold text-[var(--danger-text)] transition"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--surface-control)] hover:bg-[var(--surface-control-hover)] disabled:opacity-50 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] transition"
                 >
                   <UiIcon icon={Square} size="sm" />
                   {dockerBusy === "stop" ? "Stopping..." : "Stop"}
@@ -787,7 +787,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   onChange={(e) => setSelectedPort(e.target.value)}
                   disabled={hardwareBusy !== null || serialConnected}
                   aria-label="Select Serial COM Port"
-                  className="px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-indigo-500"
+                  className="px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                 >
                   {availablePorts.length === 0 ? (
                     <option value="">Auto-detect COM Port</option>
@@ -805,7 +805,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   onChange={(e) => onSerialBaudChange(Number(e.target.value))}
                   disabled={serialConnected}
                   aria-label="Select Serial Baud Rate"
-                  className="px-2.5 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-indigo-500"
+                  className="px-2.5 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                 >
                   {[9600, 38400, 57600, 115200].map((rate) => (
                     <option key={rate} value={rate}>
@@ -861,7 +861,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   type="button"
                   onClick={() => handleHardwareAction("upload")}
                   disabled={hardwareBusy !== null}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white transition"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-xs font-semibold text-white transition"
                 >
                   <UiIcon icon={Play} size="sm" />
                   {hardwareBusy === "upload" ? "Flashing Board..." : "Compile & Flash"}
@@ -897,7 +897,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                 href={dockerLiveUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 transition"
+                className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 transition"
               >
                 Open Live App <UiIcon icon={ExternalLink} size="sm" />
               </a>
@@ -906,12 +906,12 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
 
           {/* Compiler / Serial Monitor Terminal Console */}
           <div
-            className={`bg-[#070a12] border rounded-xl p-4 font-mono text-xs space-y-1.5 min-h-[200px] max-h-[360px] overflow-y-auto ${
+            className={`bg-[var(--surface-3)] border rounded-lg p-4 font-mono text-xs space-y-1.5 min-h-[200px] max-h-[360px] overflow-y-auto ${
               deployStatus === "error"
                 ? "border-rose-500/40 text-rose-300"
                 : deployStatus === "success"
                 ? "border-emerald-500/40 text-emerald-300"
-                : "border-slate-800 text-emerald-400"
+                : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
             }`}
           >
             {deployLogs.map((l, idx) => (
@@ -936,11 +936,11 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                 value={serialInputText}
                 onChange={(event) => setSerialInputText(event.target.value)}
                 placeholder="Send command to Serial Monitor (e.g., LED_ON)..."
-                className="flex-1 px-3.5 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-indigo-500"
+                className="flex-1 px-3.5 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white transition"
               >
                 <UiIcon icon={Send} size="xs" /> Send
               </button>
@@ -970,7 +970,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
           {user.role === "Admin" ? (
             <form
               onSubmit={handleAdminReview}
-              className="bg-[#111623] border border-slate-800 rounded-2xl p-6 space-y-4"
+              className="bg-[var(--surface-2)] border border-[var(--border-subtle)] rounded-lg p-6 space-y-4"
             >
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <UiIcon icon={ShieldCheck} size="md" className="text-amber-400" /> Faculty
@@ -985,7 +985,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                       : activeRepo.status
                   }
                   onChange={(e) => setReviewStatus(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs text-white"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)]"
                 >
                   <option value="Approved">Approved</option>
                   <option value="Pending Review">Pending Review</option>
@@ -1005,7 +1005,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                   }
                   onChange={(e) => setReviewRemarks(e.target.value)}
                   placeholder="Write feedback on the student's code structure, wiring, or container setup..."
-                  className="w-full p-3.5 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs text-white"
+                  className="w-full p-3.5 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)]"
                 />
               </div>
               <button
@@ -1020,7 +1020,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
             <>
               <form
                 onSubmit={handleUpdateProject}
-                className="bg-[#111623] border border-slate-800 rounded-2xl p-6 space-y-4"
+                className="bg-[var(--surface-2)] border border-[var(--border-subtle)] rounded-lg p-6 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-white">
@@ -1036,7 +1036,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                         className="hidden"
                       />
                     </label>
-                    <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/30 text-xs text-[var(--accent-text)] inline-flex items-center gap-1.5">
+                    <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[var(--accent-subtle)] hover:bg-[var(--accent-subtle)] border border-[var(--accent)] text-xs text-[var(--accent-text)] inline-flex items-center gap-1.5">
                       <UiIcon icon={FolderUp} size="sm" /> Upload Folder
                       <input
                         type="file"
@@ -1050,7 +1050,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                 </div>
 
                 {activeExtraFiles.length > 0 && (
-                  <div className="rounded-xl bg-[#0b0f19] border border-slate-800 p-3 space-y-2">
+                  <div className="rounded-lg bg-[var(--surface-3)] border border-[var(--border-subtle)] p-3 space-y-2">
                     <div className="text-[11px] font-semibold text-slate-300">
                       Additional Folder Files ({activeExtraFiles.length})
                     </div>
@@ -1093,7 +1093,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                       required
                       maxLength={150}
                       pattern="[A-Za-z0-9][A-Za-z0-9 ._-]*"
-                      className="w-full px-3 py-2 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)]"
                     />
                   </div>
                   <div>
@@ -1110,7 +1110,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                       }
                       onChange={(e) => setEditFile(e.target.value)}
                       required
-                      className="w-full px-3 py-2 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs font-mono text-white"
+                      className="w-full px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)]"
                     />
                   </div>
                 </div>
@@ -1130,7 +1130,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     onChange={(e) => setEditDesc(e.target.value)}
                     required
                     maxLength={2000}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs text-white"
+                    className="w-full px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)]"
                   />
                 </div>
 
@@ -1147,7 +1147,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                         : activeRepo.code
                     }
                     onChange={(e) => setEditCode(e.target.value)}
-                    className="w-full p-3.5 rounded-lg bg-[#070a12] border border-slate-800 text-xs font-mono text-emerald-300"
+                    className="w-full p-3.5 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-secondary)]"
                   />
                 </div>
 
@@ -1165,7 +1165,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     }
                     onChange={(e) => setEditReadme(e.target.value)}
                     placeholder="# Project Documentation..."
-                    className="w-full p-3 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs font-mono text-white"
+                    className="w-full p-3 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs font-mono text-[var(--text-primary)]"
                   />
                 </div>
 
@@ -1177,14 +1177,14 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     onChange={(e) => setCommitMsg(e.target.value)}
                     placeholder="e.g., Fixed sensor delay and calibrated threshold"
                     required
-                    className="w-full px-3 py-2 rounded-lg bg-[#0b0f19] border border-slate-800 text-xs text-white"
+                    className="w-full px-3 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)]"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={mutationBusy !== null}
-                  className="cpe-button bg-emerald-600 text-white hover:bg-emerald-500"
+                  className="cpe-button cpe-button-primary"
                 >
                   {mutationBusy === "update" ? "Pushing Update..." : "Push Code Update"}
                 </button>
@@ -1204,7 +1204,7 @@ export default function RepositoryDetailView(props: RepositoryDetailViewProps) {
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
                     placeholder={activeRepo.name}
-                    className="px-3.5 py-2 rounded-lg bg-[#0b0f19] border border-rose-500/30 text-xs text-white"
+                    className="px-3.5 py-2 rounded-lg bg-[var(--surface-3)] border border-[var(--danger-border)] text-xs text-[var(--text-primary)]"
                   />
                   <button
                     type="button"

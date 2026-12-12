@@ -7,7 +7,6 @@ import UiIcon from "./ui-icon";
 
 interface ContributionHeatmapProps {
   activity: ActivityItem[];
-  theme: "dark" | "light";
 }
 
 interface DayCell {
@@ -60,24 +59,16 @@ function formatReadableDate(iso: string): string {
   return `${MONTH_NAMES[m - 1]} ${d}, ${y}`;
 }
 
-function getHeatColor(count: number, theme: "dark" | "light"): string {
-  if (theme === "light") {
-    if (count <= 0) return "bg-slate-200 border-slate-300";
-    if (count === 1) return "bg-emerald-200 border-emerald-300";
-    if (count === 2) return "bg-emerald-400 border-emerald-500";
-    if (count === 3) return "bg-emerald-500 border-emerald-600";
-    return "bg-emerald-700 border-emerald-800 shadow-[0_0_6px_rgba(4,120,87,0.35)]";
-  }
-  if (count <= 0) return "bg-slate-800/80 border-slate-800";
-  if (count === 1) return "bg-emerald-900 border-emerald-700";
-  if (count === 2) return "bg-emerald-700 border-emerald-500";
-  if (count === 3) return "bg-emerald-500 border-emerald-400";
-  return "bg-emerald-400 border-emerald-200 shadow-[0_0_8px_rgba(52,211,153,0.6)]";
+function getHeatColor(count: number): string {
+  if (count <= 0) return "cpe-heat-0";
+  if (count === 1) return "cpe-heat-1";
+  if (count === 2) return "cpe-heat-2";
+  if (count === 3) return "cpe-heat-3";
+  return "cpe-heat-4";
 }
 
 export default function ContributionHeatmap({
   activity,
-  theme,
 }: ContributionHeatmapProps) {
   const currentYear = useMemo(() => getTodayManilaYear(), []);
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
@@ -188,7 +179,7 @@ export default function ContributionHeatmap({
           {legendCounts.map((count) => (
             <span
               key={count}
-              className={`w-3.5 h-3.5 rounded-[3px] border ${getHeatColor(count, theme)}`}
+              className={`w-3.5 h-3.5 rounded-[3px] border ${getHeatColor(count)}`}
             />
           ))}
           <span>More</span>
@@ -238,9 +229,8 @@ export default function ContributionHeatmap({
                           day.count === 1 ? "" : "s"
                         }`}
                         title={`${formatReadableDate(day.date)}: ${day.count} push(es)`}
-                        className={`w-3.5 h-3.5 rounded-[3px] border transition ${getHeatColor(
-                          day.count,
-                          theme
+                        className={`w-3.5 h-3.5 rounded-[3px] border transition-colors ${getHeatColor(
+                          day.count
                         )}`}
                       />
                     ) : (
@@ -270,7 +260,7 @@ export default function ContributionHeatmap({
               onClick={() => setSelectedYear(yr)}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium text-left transition ${
                 selectedYear === yr
-                  ? "bg-indigo-600 text-white"
+                  ? "bg-[var(--accent)] text-white"
                   : "text-[var(--text-muted)] hover:bg-[var(--surface-control)] hover:text-[var(--text-primary)]"
               }`}
             >
